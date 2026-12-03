@@ -34,6 +34,7 @@ class UserPersistenceMapperTest {
                 .updatedDate(now)
                 .byUserOid("creator-1")
                 .updatedByUserOid("updater-1")
+                .isFirstLogin(true)
                 .build();
 
         UserDocument document = mapper.toDocument(user);
@@ -52,6 +53,7 @@ class UserPersistenceMapperTest {
         assertEquals(now, document.getUpdatedDate());
         assertEquals("creator-1", document.getByUserOid());
         assertEquals("updater-1", document.getUpdatedByUserOid());
+        assertEquals(true, document.isFirstLogin());
     }
 
     @Test
@@ -72,6 +74,7 @@ class UserPersistenceMapperTest {
         document.setUpdatedDate(now);
         document.setByUserOid("creator-1");
         document.setUpdatedByUserOid("updater-1");
+        document.setFirstLogin(true);
 
         User user = mapper.toEntity(document);
 
@@ -89,6 +92,7 @@ class UserPersistenceMapperTest {
         assertEquals(now, user.getUpdatedDate());
         assertEquals("creator-1", user.getByUserOid());
         assertEquals("updater-1", user.getUpdatedByUserOid());
+        assertEquals(true, user.isFirstLogin());
     }
 
     @Test
@@ -145,5 +149,6 @@ class UserPersistenceMapperTest {
         assertEquals(original.getByUserOid(), roundTripped.getByUserOid());
         assertEquals(original.isActive(), roundTripped.isActive());
         assertEquals(original.isDelete(), roundTripped.isDelete());
+        assertEquals(original.isFirstLogin(), roundTripped.isFirstLogin());
     }
 }

@@ -423,6 +423,7 @@ class UserServiceTest {
         LoginResponse response = userService.login(request);
 
         assertEquals("jwt-token", response.getToken());
+        assertEquals(true, claimsOfLastToken().get(AuthConstants.JWT_CLAIM_IS_FIRST_LOGIN));
     }
 
     @Test
@@ -794,6 +795,7 @@ class UserServiceTest {
         assertEquals("new-hashed", userCaptor.getValue().getPassword());
         assertEquals("user-1", userCaptor.getValue().getId());
         assertEquals("user-1", userCaptor.getValue().getUpdatedByUserOid());
+        assertFalse(userCaptor.getValue().isFirstLogin());
     }
 
     @Test

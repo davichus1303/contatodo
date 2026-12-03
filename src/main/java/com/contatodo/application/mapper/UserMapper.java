@@ -70,6 +70,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
                 .createdDate(existing.getCreatedDate())
                 .updatedDate(LocalDateTime.now())
                 .updatedByUserOid(updatedByUserOid)
+                .isFirstLogin(hashedPassword != null ? false : existing.isFirstLogin())
                 .build();
     }
 
@@ -94,6 +95,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
         response.setByUserOid(user.getByUserOid());
         response.setUpdatedByUserOid(user.getUpdatedByUserOid());
         response.setActive(user.isActive());
+        response.setFirstLogin(user.isFirstLogin());
         response.setCreatedDate(user.getCreatedDate());
         response.setUpdatedDate(user.getUpdatedDate());
         return response;
@@ -116,6 +118,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
         response.setByUserOid(user.getByUserOid());
         response.setUpdatedByUserOid(user.getUpdatedByUserOid());
         response.setActive(user.isActive());
+        response.setFirstLogin(user.isFirstLogin());
         response.setCreatedDate(user.getCreatedDate());
         response.setUpdatedDate(user.getUpdatedDate());
         return response;
