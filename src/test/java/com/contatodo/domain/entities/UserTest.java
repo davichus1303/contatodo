@@ -65,6 +65,15 @@ class UserTest {
     }
 
     @Test
+    void changePasswordReplacesTheHashAndRecordsTheUpdater() {
+        User updated = activeUser().changePassword("new-hash", "user-1");
+
+        assertEquals("new-hash", updated.getPassword());
+        assertEquals("user-1", updated.getUpdatedByUserOid());
+        assertEquals("david@example.com", updated.getEmail());
+    }
+
+    @Test
     void builderRequiresPassword() {
         InvalidEntityStateException exception = assertThrows(
                 InvalidEntityStateException.class,

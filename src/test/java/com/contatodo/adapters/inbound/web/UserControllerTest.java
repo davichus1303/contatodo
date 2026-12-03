@@ -1,8 +1,10 @@
 package com.contatodo.adapters.inbound.web;
 
+import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.response.UserResponse;
 import com.contatodo.application.services.UserService;
 import com.contatodo.infrastructure.security.JwtService;
+import com.contatodo.shared.constants.UserConstants;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -22,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -104,5 +107,33 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.data.id").value("u1"));
 
         verify(userService).createUser(any(), eq(Optional.of("david@example.com")));
+    }
+
+    @Test
+    @WithMockUser(username = "david@example.com")
+    void getCurrentUserProfileReturnsOkWithEnvelope() throws Exception {
+        when(userService.getCurrentUserProfile()).thenReturn(userResponse());
+
+        mockMvc.perform(get("/users/me").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.id").value("u1"))
+                .andExpect(jsonPath("$.data.email").value("david@example.com"));
+
+        verify(userService).getCurrentUserProfile();
+    }
+
+    @Test
+    @WithMockUser(username = "david@example.com")
+    void changePasswordReturnsOkWithoutData() throws Exception {
+        mockMvc.perform(put("/users/me/password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"secret123\",\"newPassword\":\"NewSecret#1\"}")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.message").value(UserConstants.USER_PASSWORD_CHANGED));
+
+        verify(userService).changePassword(any(ChangePasswordRequest.class));
     }
 }

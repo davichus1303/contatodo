@@ -25,4 +25,12 @@ public interface AuthenticatedUserProvider {
      * @throws ResourceNotFoundException if there is no authenticated user.
      */
     String getCurrentUserEmail();
+
+    /**
+     * Gets the currently authenticated user.
+     *
+     * @return Authenticated domain user.
+     * @throws ResourceNotFoundException if there is no authenticated user or it cannot be resolved.
+     */
+    User getCurrentUser();
 }
