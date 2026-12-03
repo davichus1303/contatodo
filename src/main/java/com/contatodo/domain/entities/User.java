@@ -133,6 +133,21 @@ public final class User {
     }
 
     /**
+     * Replaces the stored password with a new hashed value.
+     *
+     * @param hashedPassword Newly hashed password.
+     * @param updatedByUserOid Identifier of the user that performs the change.
+     * @return New user instance with the password and audit fields updated.
+     */
+    public User changePassword(String hashedPassword, String updatedByUserOid) {
+        Builder builder = copyBase();
+        builder.password = hashedPassword;
+        builder.updatedDate = LocalDateTime.now();
+        builder.updatedByUserOid = updatedByUserOid;
+        return new User(builder);
+    }
+
+    /**
      * Creates a builder preloaded with the current state.
      *
      * @return Preloaded builder.

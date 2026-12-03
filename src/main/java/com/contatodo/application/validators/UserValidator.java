@@ -1,5 +1,6 @@
 package com.contatodo.application.validators;
 
+import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
@@ -52,6 +53,19 @@ public class UserValidator {
         if (request.getEmail() != null) {
             fieldValidator.validateEmail(request.getEmail(), UserConstants.USER_INVALID_EMAIL, errors);
         }
+        fieldValidator.throwIfHasErrors(errors);
+    }
+
+    /**
+     * Validates a change password request.
+     *
+     * @param request Change password request.
+     */
+    public void validateChangePasswordRequest(ChangePasswordRequest request) {
+        List<String> errors = fieldValidator.createErrorList();
+        fieldValidator.validateRequired(request.getCurrentPassword(), UserConstants.USER_CURRENT_PASSWORD_REQUIRED, errors);
+        fieldValidator.validateRequired(request.getNewPassword(), UserConstants.USER_NEW_PASSWORD_REQUIRED, errors);
+        fieldValidator.validatePassword(request.getNewPassword(), UserConstants.USER_NEW_PASSWORD_REQUIRED, errors);
         fieldValidator.throwIfHasErrors(errors);
     }
 

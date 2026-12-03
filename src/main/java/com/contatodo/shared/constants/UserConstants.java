@@ -17,6 +17,10 @@ public final class UserConstants {
     public static final String USER_INVALID_EMAIL = "Email format is invalid.";
     public static final String USER_INVALID_CREDENTIALS = "Invalid email or password.";
     public static final String USER_INACTIVE = "User account is inactive.";
+    public static final String USER_PASSWORD_CHANGED = "Password updated successfully.";
+    public static final String USER_CURRENT_PASSWORD_REQUIRED = "Current password is required.";
+    public static final String USER_NEW_PASSWORD_REQUIRED = "New password is required.";
+    public static final String USER_INVALID_CURRENT_PASSWORD = "Current password is incorrect.";
 
     private UserConstants() {
     }
