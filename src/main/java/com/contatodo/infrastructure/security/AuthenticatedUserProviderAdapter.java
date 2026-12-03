@@ -46,6 +46,14 @@ public class AuthenticatedUserProviderAdapter implements AuthenticatedUserProvid
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    public User getCurrentUser() {
+        return findCurrentUser();
+    }
+
+    /**
      * Loads the active user matching the authenticated email.
      *
      * @return Authenticated domain user.

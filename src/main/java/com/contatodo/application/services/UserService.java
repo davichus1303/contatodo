@@ -257,17 +257,14 @@ public class UserService {
     }
 
     /**
-     * Resolves the authenticated user from the session email.
+     * Resolves the authenticated user from the session.
      *
-     * @return Active, non-deleted user in session.
+     * @return Active user in session.
      * @throws ResourceNotFoundException if the session user cannot be resolved.
      * @throws AuthenticationException if the resolved account is inactive.
      */
     private User resolveAuthenticatedUser() {
-        String email = authenticatedUserProvider.getCurrentUserEmail();
-        User user = userRepository.findByEmail(email)
-                .filter(existingUser -> !existingUser.isDelete())
-                .orElseThrow(() -> new ResourceNotFoundException(UserConstants.USER_NOT_FOUND));
+        User user = authenticatedUserProvider.getCurrentUser();
 
         if (!user.isActive()) {
             throw new AuthenticationException(UserConstants.USER_INACTIVE);

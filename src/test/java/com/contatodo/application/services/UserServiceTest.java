@@ -736,21 +736,20 @@ class UserServiceTest {
 
     @Test
     void getCurrentUserProfileResolvesTheSessionUserWithoutModulePermission() {
-        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
-        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(activeUser()));
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(activeUser());
         when(userMapper.toResponse(any(), any(), any())).thenReturn(new UserResponse());
 
         UserResponse response = userService.getCurrentUserProfile();
 
         assertEquals(null, response.getId());
-        verify(authenticatedUserProvider).getCurrentUserEmail();
+        verify(authenticatedUserProvider).getCurrentUser();
         verify(modulePermissionChecker, never()).requirePermission(any(), any());
     }
 
     @Test
     void getCurrentUserProfileRejectsAnUnknownSessionUser() {
-        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("ghost@example.com");
-        when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
+        when(authenticatedUserProvider.getCurrentUser())
+                .thenThrow(new ResourceNotFoundException(UserConstants.USER_NOT_FOUND));
 
         ResourceNotFoundException exception = assertThrows(
                 ResourceNotFoundException.class,
@@ -769,8 +768,7 @@ class UserServiceTest {
                 .name("David")
                 .isActive(false)
                 .build();
-        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
-        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(inactive));
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(inactive);
 
         AuthenticationException exception = assertThrows(
                 AuthenticationException.class,
@@ -785,8 +783,7 @@ class UserServiceTest {
         request.setCurrentPassword("secret123");
         request.setNewPassword("NewSecret#1");
 
-        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
-        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(activeUser()));
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(activeUser());
         when(passwordEncoder.matches("secret123", "hashed")).thenReturn(true);
         when(passwordEncoder.encode("NewSecret#1")).thenReturn("new-hashed");
 
@@ -805,8 +802,7 @@ class UserServiceTest {
         request.setCurrentPassword("wrong");
         request.setNewPassword("NewSecret#1");
 
-        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
-        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(activeUser()));
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(activeUser());
         when(passwordEncoder.matches("wrong", "hashed")).thenReturn(false);
 
         InvalidRequestException exception = assertThrows(
@@ -819,14 +815,13 @@ class UserServiceTest {
     }
 
     @Test
-    void changePasswordRejectsADeletedSessionUser() {
+    void changePasswordRejectsAnUnresolvableSessionUser() {
         ChangePasswordRequest request = new ChangePasswordRequest();
         request.setCurrentPassword("secret123");
         request.setNewPassword("NewSecret#1");
 
-        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
-        when(userRepository.findByEmail("david@example.com"))
-                .thenReturn(Optional.of(activeUser().markDeleted()));
+        when(authenticatedUserProvider.getCurrentUser())
+                .thenThrow(new ResourceNotFoundException(UserConstants.USER_NOT_FOUND));
 
         assertThrows(ResourceNotFoundException.class, () -> userService.changePassword(request));
         verify(userRepository, never()).save(any());
