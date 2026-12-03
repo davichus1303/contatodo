@@ -30,6 +30,7 @@ class UserTest {
         User user = activeUser();
         assertTrue(user.isActive());
         assertFalse(user.isDelete());
+        assertTrue(user.isFirstLogin());
         assertEquals("david@example.com", user.getEmail());
         assertEquals("987654321", user.getPhoneNumber());
     }
@@ -70,6 +71,7 @@ class UserTest {
 
         assertEquals("new-hash", updated.getPassword());
         assertEquals("user-1", updated.getUpdatedByUserOid());
+        assertFalse(updated.isFirstLogin());
         assertEquals("david@example.com", updated.getEmail());
     }
 

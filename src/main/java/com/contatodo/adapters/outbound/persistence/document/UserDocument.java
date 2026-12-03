@@ -26,6 +26,7 @@ public class UserDocument {
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
     private String updatedByUserOid;
+    private boolean isFirstLogin = true;
 
     public String getId() {
         return id;
@@ -137,5 +138,13 @@ public class UserDocument {
 
     public void setUpdatedByUserOid(String updatedByUserOid) {
         this.updatedByUserOid = updatedByUserOid;
+    }
+
+    public boolean isFirstLogin() {
+        return isFirstLogin;
+    }
+
+    public void setFirstLogin(boolean firstLogin) {
+        isFirstLogin = firstLogin;
     }
 }

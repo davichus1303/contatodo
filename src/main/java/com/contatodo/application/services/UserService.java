@@ -430,6 +430,7 @@ public class UserService {
 
         // Build token claims with role info and permissions
         Map<String, Object> claims = new HashMap<>();
+        claims.put(AuthConstants.JWT_CLAIM_IS_FIRST_LOGIN, user.isFirstLogin());
         boolean rootSession = false;
         if (roleResponse != null) {
             rootSession = AuthConstants.ROOT_ROLE_NAME.equalsIgnoreCase(roleResponse.getName());

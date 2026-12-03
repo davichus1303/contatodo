@@ -34,6 +34,7 @@ public class UserPersistenceMapper implements PersistenceMapper<UserDocument, Us
         document.setCreatedDate(user.getCreatedDate());
         document.setUpdatedDate(user.getUpdatedDate());
         document.setUpdatedByUserOid(user.getUpdatedByUserOid());
+        document.setFirstLogin(user.isFirstLogin());
         return document;
     }
 
@@ -59,6 +60,7 @@ public class UserPersistenceMapper implements PersistenceMapper<UserDocument, Us
                 .createdDate(document.getCreatedDate())
                 .updatedDate(document.getUpdatedDate())
                 .updatedByUserOid(document.getUpdatedByUserOid())
+                .isFirstLogin(document.isFirstLogin())
                 .build();
     }
 }
