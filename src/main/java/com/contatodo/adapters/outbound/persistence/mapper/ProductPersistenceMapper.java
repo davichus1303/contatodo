@@ -28,6 +28,7 @@ public class ProductPersistenceMapper implements PersistenceMapper<ProductDocume
         document.setPackSize(product.getPackSize());
         document.setStock(product.getStock());
         document.setCode(product.getCode());
+        document.setBarcode(product.getBarcode());
         document.setRealCost(product.getRealCost());
         document.setUnitRealCost(product.getUnitRealCost());
         document.setUnitPublicCost(product.getUnitPublicCost());
@@ -58,6 +59,7 @@ public class ProductPersistenceMapper implements PersistenceMapper<ProductDocume
                 .packSize(document.getPackSize())
                 .stock(document.getStock())
                 .code(document.getCode())
+                .barcode(document.getBarcode())
                 .realCost(document.getRealCost())
                 .unitRealCost(document.getUnitRealCost())
                 .unitPublicCost(document.getUnitPublicCost())

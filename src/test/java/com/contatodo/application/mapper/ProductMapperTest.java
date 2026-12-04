@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Unit tests for {@link ProductMapper} unit of measure mapping.
@@ -40,6 +41,7 @@ class ProductMapperTest {
                 .id("p-1")
                 .name("Cafe")
                 .description("Grano de cafe")
+                .barcode("7501234567890")
                 .unitOfMeasures(List.of("uom-1"))
                 .packSize(12)
                 .stock(10)
@@ -132,6 +134,50 @@ class ProductMapperTest {
         ProductResponse response = mapper.toResponse(existingProduct());
 
         assertEquals(12, response.getPackSize());
+    }
+
+    @Test
+    void toEntityMapsBarcodeFromTheCreateRequest() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBarcode("7501234567890");
+
+        Product product = mapper.toEntity(request, "42", "user-1", CompanyOid.of("company-1"));
+
+        assertEquals("7501234567890", product.getBarcode());
+    }
+
+    @Test
+    void applyUpdateReplacesBarcodeWhenProvided() {
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.setBarcode("7509876543210");
+
+        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1");
+
+        assertEquals("7509876543210", updated.getBarcode());
+    }
+
+    @Test
+    void applyUpdateKeepsExistingBarcodeWhenOmitted() {
+        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1");
+
+        assertEquals("7501234567890", updated.getBarcode());
+    }
+
+    @Test
+    void applyUpdateClearsBarcodeWhenBlank() {
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.setBarcode("  ");
+
+        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1");
+
+        assertNull(updated.getBarcode());
+    }
+
+    @Test
+    void toResponseExposesBarcode() {
+        ProductResponse response = mapper.toResponse(existingProduct());
+
+        assertEquals("7501234567890", response.getBarcode());
     }
 
     @Test

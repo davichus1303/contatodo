@@ -20,6 +20,7 @@ public class ProductDocument {
     private Integer packSize;
     private Integer stock;
     private String code;
+    private String barcode;
     private Double realCost;
     private Double unitRealCost;
     private Double unitPublicCost;
@@ -85,6 +86,14 @@ public class ProductDocument {
 
     public void setCode(String code) {
         this.code = code;
+    }
+
+    public String getBarcode() {
+        return barcode;
+    }
+
+    public void setBarcode(String barcode) {
+        this.barcode = barcode;
     }
 
     public Double getRealCost() {

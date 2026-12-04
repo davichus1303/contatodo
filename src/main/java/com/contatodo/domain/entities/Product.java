@@ -28,6 +28,7 @@ public final class Product {
     private final Integer packSize;
     private final Integer stock;
     private final String code;
+    private final String barcode;
     private final Double realCost;
     private final Double unitRealCost;
     private final Double unitPublicCost;
@@ -52,6 +53,7 @@ public final class Product {
         this.packSize = builder.packSize;
         this.stock = builder.stock;
         this.code = builder.code;
+        this.barcode = normalizeBarcode(builder.barcode);
         this.realCost = builder.realCost;
         this.unitRealCost = builder.unitRealCost;
         this.unitPublicCost = builder.unitPublicCost;
@@ -109,6 +111,15 @@ public final class Product {
 
     public String getCode() {
         return code;
+    }
+
+    /**
+     * Gets the manufacturer barcode (EAN, UPC or Code 128) of the product.
+     *
+     * @return Normalized barcode, or null when the product has no barcode.
+     */
+    public String getBarcode() {
+        return barcode;
     }
 
     public Double getRealCost() {
@@ -276,6 +287,7 @@ public final class Product {
                 .packSize(packSize)
                 .stock(stock)
                 .code(code)
+                .barcode(barcode)
                 .realCost(realCost)
                 .unitRealCost(unitRealCost)
                 .unitPublicCost(unitPublicCost)
@@ -300,6 +312,7 @@ public final class Product {
         private Integer packSize;
         private Integer stock;
         private String code;
+        private String barcode;
         private Double realCost;
         private Double unitRealCost;
         private Double unitPublicCost;
@@ -385,6 +398,17 @@ public final class Product {
          */
         public Builder code(String code) {
             this.code = code;
+            return this;
+        }
+
+        /**
+         * Sets the manufacturer barcode.
+         *
+         * @param barcode Barcode value, or null when the product has no barcode.
+         * @return This builder.
+         */
+        public Builder barcode(String barcode) {
+            this.barcode = barcode;
             return this;
         }
 
@@ -515,6 +539,20 @@ public final class Product {
             }
             return new Product(this);
         }
+    }
+
+    /**
+     * Trims the barcode and collapses blank values to null.
+     *
+     * @param barcode Raw barcode value.
+     * @return Normalized barcode, or null when absent.
+     */
+    private static String normalizeBarcode(String barcode) {
+        if (barcode == null) {
+            return null;
+        }
+        String trimmed = barcode.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /**

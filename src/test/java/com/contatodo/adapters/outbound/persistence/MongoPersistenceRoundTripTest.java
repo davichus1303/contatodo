@@ -66,6 +66,7 @@ class MongoPersistenceRoundTripTest {
                 .packSize(12)
                 .stock(7)
                 .code("9998")
+                .barcode("7501234567890")
                 .realCost(70.0)
                 .unitRealCost(10.0)
                 .unitPublicCost(15.0)
@@ -83,6 +84,7 @@ class MongoPersistenceRoundTripTest {
         assertEquals(saved.getId(), reloaded.get().getId());
         assertEquals(7, reloaded.get().getStock());
         assertEquals(12, reloaded.get().getPackSize());
+        assertEquals("7501234567890", reloaded.get().getBarcode());
         assertEquals(Double.valueOf(10.0), reloaded.get().getUnitRealCost());
     }
 }

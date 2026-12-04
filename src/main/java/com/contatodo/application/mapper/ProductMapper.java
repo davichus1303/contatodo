@@ -34,6 +34,7 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
         return Product.builder()
                 .name(request.getName())
                 .description(request.getDescription())
+                .barcode(request.getBarcode())
                 .unitOfMeasures(request.getUnitOfMeasures())
                 .packSize(request.getPackSize())
                 .stock(request.getStock())
@@ -63,6 +64,7 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
                 .id(existing.getId())
                 .name(request.getName() != null ? request.getName() : existing.getName())
                 .description(request.getDescription() != null ? request.getDescription() : existing.getDescription())
+                .barcode(request.getBarcode() != null ? request.getBarcode() : existing.getBarcode())
                 .unitOfMeasures(request.getUnitOfMeasures() != null && !request.getUnitOfMeasures().isEmpty()
                         ? request.getUnitOfMeasures()
                         : existing.getUnitOfMeasures())
@@ -97,6 +99,7 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
         response.setPackSize(product.getPackSize());
         response.setStock(product.getStock());
         response.setCode(product.getCode());
+        response.setBarcode(product.getBarcode());
         response.setRealCost(product.getRealCost());
         response.setUnitRealCost(product.getUnitRealCost());
         response.setUnitPublicCost(product.getUnitPublicCost());
