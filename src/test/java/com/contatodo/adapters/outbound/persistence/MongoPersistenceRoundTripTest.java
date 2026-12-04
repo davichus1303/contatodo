@@ -9,13 +9,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DuplicateKeyException;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -86,5 +89,52 @@ class MongoPersistenceRoundTripTest {
         assertEquals(12, reloaded.get().getPackSize());
         assertEquals("7501234567890", reloaded.get().getBarcode());
         assertEquals(Double.valueOf(10.0), reloaded.get().getUnitRealCost());
+
+        Optional<Product> byBarcode = productRepository.findByBarcode(
+                CompanyOid.of("company-roundtrip"),
+                "7501234567890"
+        );
+        assertTrue(byBarcode.isPresent());
+        assertEquals(saved.getId(), byBarcode.get().getId());
+
+        Optional<Product> otherCompany = productRepository.findByBarcode(
+                CompanyOid.of("other-company"),
+                "7501234567890"
+        );
+        assertTrue(otherCompany.isEmpty());
+    }
+
+    @Test
+    void productBarcodeMustBeUniqueInsideTheCompany() {
+        productRepository.save(roundTripProduct("Unique One", "7001", "7509999999999", "company-unique"));
+
+        Product duplicate = roundTripProduct("Unique Two", "7002", "7509999999999", "company-unique");
+
+        assertThrows(DuplicateKeyException.class, () -> productRepository.save(duplicate));
+    }
+
+    @Test
+    void productsWithoutBarcodeCanCoexistInsideTheCompany() {
+        productRepository.save(roundTripProduct("No Barcode One", "7101", null, "company-no-barcode"));
+        Product second = roundTripProduct("No Barcode Two", "7102", null, "company-no-barcode");
+
+        assertDoesNotThrow(() -> productRepository.save(second));
+    }
+
+    private Product roundTripProduct(String name, String code, String barcode, String companyOid) {
+        return Product.builder()
+                .name(name)
+                .stock(1)
+                .code(code)
+                .barcode(barcode)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .isActive(true)
+                .byUserOid("user-roundtrip")
+                .companyOid(CompanyOid.of(companyOid))
+                .createdDate(java.time.LocalDateTime.now())
+                .updatedDate(java.time.LocalDateTime.now())
+                .build();
     }
 }
