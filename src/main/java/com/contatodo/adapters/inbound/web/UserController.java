@@ -1,5 +1,6 @@
 package com.contatodo.adapters.inbound.web;
 
+import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
@@ -132,6 +133,29 @@ public class UserController {
     public ResponseEntity<ApiResponse<UserResponse>> getUserByEmail(@PathVariable String email) {
         UserResponse user = userService.getUserByEmail(email);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, user);
+    }
+
+    /**
+     * Retrieves the profile of the authenticated user.
+     *
+     * @return Authenticated user profile.
+     */
+    @GetMapping("/users/me")
+    public ResponseEntity<ApiResponse<UserResponse>> getCurrentUserProfile() {
+        UserResponse user = userService.getCurrentUserProfile();
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, user);
+    }
+
+    /**
+     * Changes the password of the authenticated user.
+     *
+     * @param request Change password request.
+     * @return Success response without data.
+     */
+    @PutMapping("/users/me/password")
+    public ResponseEntity<ApiResponse<List<Object>>> changePassword(@RequestBody ChangePasswordRequest request) {
+        userService.changePassword(request);
+        return WebResponses.okNoData(UserConstants.USER_PASSWORD_CHANGED);
     }
 
     /**

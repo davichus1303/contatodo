@@ -31,6 +31,7 @@ public final class User {
     private final LocalDateTime createdDate;
     private final LocalDateTime updatedDate;
     private final String updatedByUserOid;
+    private final boolean isFirstLogin;
 
     /**
      * Creates a user from its builder.
@@ -52,6 +53,7 @@ public final class User {
         this.createdDate = builder.createdDate;
         this.updatedDate = builder.updatedDate;
         this.updatedByUserOid = builder.updatedByUserOid;
+        this.isFirstLogin = builder.isFirstLogin;
     }
 
     /**
@@ -119,6 +121,10 @@ public final class User {
         return updatedByUserOid;
     }
 
+    public boolean isFirstLogin() {
+        return isFirstLogin;
+    }
+
     /**
      * Performs the logical deletion of the user.
      *
@@ -129,6 +135,22 @@ public final class User {
         builder.isDelete = true;
         builder.isActive = false;
         builder.updatedDate = LocalDateTime.now();
+        return new User(builder);
+    }
+
+    /**
+     * Replaces the stored password with a new hashed value.
+     *
+     * @param hashedPassword Newly hashed password.
+     * @param updatedByUserOid Identifier of the user that performs the change.
+     * @return New user instance with the password and audit fields updated.
+     */
+    public User changePassword(String hashedPassword, String updatedByUserOid) {
+        Builder builder = copyBase();
+        builder.password = hashedPassword;
+        builder.isFirstLogin = false;
+        builder.updatedDate = LocalDateTime.now();
+        builder.updatedByUserOid = updatedByUserOid;
         return new User(builder);
     }
 
@@ -152,7 +174,8 @@ public final class User {
                 .isDelete(isDelete)
                 .createdDate(createdDate)
                 .updatedDate(updatedDate)
-                .updatedByUserOid(updatedByUserOid);
+                .updatedByUserOid(updatedByUserOid)
+                .isFirstLogin(isFirstLogin);
     }
 
     /**
@@ -174,6 +197,7 @@ public final class User {
         private LocalDateTime createdDate;
         private LocalDateTime updatedDate;
         private String updatedByUserOid;
+        private boolean isFirstLogin = true;
 
         /**
          * Sets the identifier.
@@ -326,6 +350,17 @@ public final class User {
          */
         public Builder updatedByUserOid(String updatedByUserOid) {
             this.updatedByUserOid = updatedByUserOid;
+            return this;
+        }
+
+        /**
+         * Sets whether the user still needs to complete the first login flow.
+         *
+         * @param isFirstLogin First login flag.
+         * @return This builder.
+         */
+        public Builder isFirstLogin(boolean isFirstLogin) {
+            this.isFirstLogin = isFirstLogin;
             return this;
         }
 

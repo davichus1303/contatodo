@@ -133,4 +133,56 @@ class ProductValidatorTest {
 
         assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_UNIT_OF_MEASURE_REQUIRED));
     }
+
+    @Test
+    void createRequestAcceptsAnAbsentBarcode() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBarcode(null);
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void createRequestAcceptsABlankBarcode() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBarcode("   ");
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void createRequestAcceptsABarcodeWithinTheMaximumLength() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBarcode("7".repeat(ProductConstants.BARCODE_MAX_LENGTH));
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void createRequestRejectsABarcodeLongerThanTheMaximumLength() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBarcode("7".repeat(ProductConstants.BARCODE_MAX_LENGTH + 1));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().stream()
+                .anyMatch(detail -> detail.contains(ProductConstants.PRODUCT_BARCODE_INVALID)));
+    }
+
+    @Test
+    void updateRequestRejectsABarcodeLongerThanTheMaximumLength() {
+        UpdateProductRequest request = updateRequest(List.of("uom-1"));
+        request.setBarcode("7".repeat(ProductConstants.BARCODE_MAX_LENGTH + 1));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateUpdateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().stream()
+                .anyMatch(detail -> detail.contains(ProductConstants.PRODUCT_BARCODE_INVALID)));
+    }
 }

@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
@@ -28,6 +29,7 @@ import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.UserConstants;
 import com.contatodo.shared.exceptions.AuthenticationException;
+import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.UserAlreadyExistsException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -255,6 +257,22 @@ public class UserService {
     }
 
     /**
+     * Resolves the authenticated user from the session.
+     *
+     * @return Active user in session.
+     * @throws ResourceNotFoundException if the session user cannot be resolved.
+     * @throws AuthenticationException if the resolved account is inactive.
+     */
+    private User resolveAuthenticatedUser() {
+        User user = authenticatedUserProvider.getCurrentUser();
+
+        if (!user.isActive()) {
+            throw new AuthenticationException(UserConstants.USER_INACTIVE);
+        }
+        return user;
+    }
+
+    /**
      * Resolves the identifier of the user in session to record as the last updater.
      *
      * <p>Returns {@code null} when there is no resolvable session user so an
@@ -348,6 +366,44 @@ public class UserService {
     }
 
     /**
+     * Retrieves the profile of the authenticated user.
+     *
+     * <p>The profile is resolved from the session email, so a user only ever
+     * reads its own information. It does not require a module permission:
+     * every authenticated session may see its own profile.</p>
+     *
+     * @return Authenticated user response with role and company resolved.
+     */
+    public UserResponse getCurrentUserProfile() {
+        User user = resolveAuthenticatedUser();
+        Map<String, RoleResponse> roles = resolveRoles(List.of(user));
+        Map<String, CompanyResponse> companies = resolveCompanies(List.of(user));
+        return userMapper.toResponse(user, roles.get(user.getRoleId()), companies.get(user.getCompanyOid()));
+    }
+
+    /**
+     * Changes the password of the authenticated user.
+     *
+     * <p>The current password must match the stored hash before the new one is
+     * encoded and persisted. A wrong current password is reported as an
+     * invalid request so the session is not invalidated by the response
+     * interceptor.</p>
+     *
+     * @param request Change password request.
+     */
+    public void changePassword(ChangePasswordRequest request) {
+        userValidator.validateChangePasswordRequest(request);
+        User user = resolveAuthenticatedUser();
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new InvalidRequestException(UserConstants.USER_INVALID_CURRENT_PASSWORD, List.of());
+        }
+
+        String hashedPassword = passwordEncoder.encode(request.getNewPassword());
+        userRepository.save(user.changePassword(hashedPassword, user.getId()));
+    }
+
+    /**
      * Authenticates a user and generates a JWT token.
      *
      * @param request Login request.
@@ -374,6 +430,7 @@ public class UserService {
 
         // Build token claims with role info and permissions
         Map<String, Object> claims = new HashMap<>();
+        claims.put(AuthConstants.JWT_CLAIM_IS_FIRST_LOGIN, user.isFirstLogin());
         boolean rootSession = false;
         if (roleResponse != null) {
             rootSession = AuthConstants.ROOT_ROLE_NAME.equalsIgnoreCase(roleResponse.getName());

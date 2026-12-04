@@ -10,6 +10,7 @@ public class UpdateProductRequest {
 
     private String name;
     private String description;
+    private String barcode;
     private List<String> unitOfMeasures;
     private Integer packSize;
     private Integer stock;
@@ -33,6 +34,14 @@ public class UpdateProductRequest {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getBarcode() {
+        return barcode;
+    }
+
+    public void setBarcode(String barcode) {
+        this.barcode = barcode;
     }
 
     public List<String> getUnitOfMeasures() {

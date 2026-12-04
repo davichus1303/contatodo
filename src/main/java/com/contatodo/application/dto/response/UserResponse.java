@@ -18,6 +18,7 @@ public class UserResponse {
     private String byUserOid;
     private String updatedByUserOid;
     private boolean isActive;
+    private boolean isFirstLogin;
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
 
@@ -107,6 +108,14 @@ public class UserResponse {
 
     public void setActive(boolean active) {
         isActive = active;
+    }
+
+    public boolean isFirstLogin() {
+        return isFirstLogin;
+    }
+
+    public void setFirstLogin(boolean firstLogin) {
+        isFirstLogin = firstLogin;
     }
 
     public LocalDateTime getCreatedDate() {

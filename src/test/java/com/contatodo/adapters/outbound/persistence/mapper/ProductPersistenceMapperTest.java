@@ -29,6 +29,7 @@ class ProductPersistenceMapperTest {
                 .packSize(12)
                 .stock(10)
                 .code("42")
+                .barcode("7501234567890")
                 .realCost(50.0)
                 .unitRealCost(10.0)
                 .unitPublicCost(15.0)
@@ -48,6 +49,7 @@ class ProductPersistenceMapperTest {
         assertEquals(12, document.getPackSize());
         assertEquals(10, document.getStock());
         assertEquals("42", document.getCode());
+        assertEquals("7501234567890", document.getBarcode());
         assertEquals(50.0, document.getRealCost());
         assertEquals(10.0, document.getUnitRealCost());
         assertEquals(15.0, document.getUnitPublicCost());
@@ -69,6 +71,7 @@ class ProductPersistenceMapperTest {
         document.setPackSize(12);
         document.setStock(10);
         document.setCode("42");
+        document.setBarcode("7501234567890");
         document.setRealCost(50.0);
         document.setUnitRealCost(10.0);
         document.setUnitPublicCost(15.0);
@@ -87,6 +90,7 @@ class ProductPersistenceMapperTest {
         assertEquals(12, product.getPackSize());
         assertEquals(10, product.getStock());
         assertEquals("42", product.getCode());
+        assertEquals("7501234567890", product.getBarcode());
         assertEquals(50.0, product.getRealCost());
         assertEquals(10.0, product.getUnitRealCost());
         assertEquals(15.0, product.getUnitPublicCost());
@@ -141,6 +145,7 @@ class ProductPersistenceMapperTest {
                 .packSize(12)
                 .stock(10)
                 .code("42")
+                .barcode("7501234567890")
                 .realCost(50.0)
                 .unitRealCost(10.0)
                 .unitPublicCost(15.0)
@@ -161,6 +166,7 @@ class ProductPersistenceMapperTest {
         assertEquals(original.getPackSize(), roundTripped.getPackSize());
         assertEquals(original.getStock(), roundTripped.getStock());
         assertEquals(original.getCode(), roundTripped.getCode());
+        assertEquals(original.getBarcode(), roundTripped.getBarcode());
         assertEquals(original.getRealCost(), roundTripped.getRealCost());
         assertEquals(original.getUnitRealCost(), roundTripped.getUnitRealCost());
         assertEquals(original.getUnitPublicCost(), roundTripped.getUnitPublicCost());

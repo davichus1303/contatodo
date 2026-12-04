@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
@@ -29,6 +30,7 @@ import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.UserConstants;
 import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.AuthenticationException;
+import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import com.contatodo.shared.exceptions.UserAlreadyExistsException;
 import org.junit.jupiter.api.BeforeEach;
@@ -421,6 +423,7 @@ class UserServiceTest {
         LoginResponse response = userService.login(request);
 
         assertEquals("jwt-token", response.getToken());
+        assertEquals(true, claimsOfLastToken().get(AuthConstants.JWT_CLAIM_IS_FIRST_LOGIN));
     }
 
     @Test
@@ -730,5 +733,99 @@ class UserServiceTest {
 
         assertThrows(AccessDeniedException.class, () -> userService.getUserByEmail("david@example.com"));
         verify(userRepository, never()).findByEmail(any());
+    }
+
+    @Test
+    void getCurrentUserProfileResolvesTheSessionUserWithoutModulePermission() {
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(activeUser());
+        when(userMapper.toResponse(any(), any(), any())).thenReturn(new UserResponse());
+
+        UserResponse response = userService.getCurrentUserProfile();
+
+        assertEquals(null, response.getId());
+        verify(authenticatedUserProvider).getCurrentUser();
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
+    }
+
+    @Test
+    void getCurrentUserProfileRejectsAnUnknownSessionUser() {
+        when(authenticatedUserProvider.getCurrentUser())
+                .thenThrow(new ResourceNotFoundException(UserConstants.USER_NOT_FOUND));
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> userService.getCurrentUserProfile()
+        );
+        assertEquals(UserConstants.USER_NOT_FOUND, exception.getMessage());
+    }
+
+    @Test
+    void getCurrentUserProfileRejectsAnInactiveSessionUser() {
+        User inactive = User.builder()
+                .id("user-1")
+                .userName("david")
+                .email("david@example.com")
+                .password("hashed")
+                .name("David")
+                .isActive(false)
+                .build();
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(inactive);
+
+        AuthenticationException exception = assertThrows(
+                AuthenticationException.class,
+                () -> userService.getCurrentUserProfile()
+        );
+        assertEquals(UserConstants.USER_INACTIVE, exception.getMessage());
+    }
+
+    @Test
+    void changePasswordHashesAndPersistsTheNewPassword() {
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setCurrentPassword("secret123");
+        request.setNewPassword("NewSecret#1");
+
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(activeUser());
+        when(passwordEncoder.matches("secret123", "hashed")).thenReturn(true);
+        when(passwordEncoder.encode("NewSecret#1")).thenReturn("new-hashed");
+
+        userService.changePassword(request);
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        assertEquals("new-hashed", userCaptor.getValue().getPassword());
+        assertEquals("user-1", userCaptor.getValue().getId());
+        assertEquals("user-1", userCaptor.getValue().getUpdatedByUserOid());
+        assertFalse(userCaptor.getValue().isFirstLogin());
+    }
+
+    @Test
+    void changePasswordRejectsAWrongCurrentPassword() {
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setCurrentPassword("wrong");
+        request.setNewPassword("NewSecret#1");
+
+        when(authenticatedUserProvider.getCurrentUser()).thenReturn(activeUser());
+        when(passwordEncoder.matches("wrong", "hashed")).thenReturn(false);
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> userService.changePassword(request)
+        );
+        assertEquals(UserConstants.USER_INVALID_CURRENT_PASSWORD, exception.getMessage());
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void changePasswordRejectsAnUnresolvableSessionUser() {
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setCurrentPassword("secret123");
+        request.setNewPassword("NewSecret#1");
+
+        when(authenticatedUserProvider.getCurrentUser())
+                .thenThrow(new ResourceNotFoundException(UserConstants.USER_NOT_FOUND));
+
+        assertThrows(ResourceNotFoundException.class, () -> userService.changePassword(request));
+        verify(userRepository, never()).save(any());
     }
 }

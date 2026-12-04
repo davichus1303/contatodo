@@ -30,6 +30,7 @@ class UserTest {
         User user = activeUser();
         assertTrue(user.isActive());
         assertFalse(user.isDelete());
+        assertTrue(user.isFirstLogin());
         assertEquals("david@example.com", user.getEmail());
         assertEquals("987654321", user.getPhoneNumber());
     }
@@ -62,6 +63,16 @@ class UserTest {
         User deleted = activeUser().markDeleted();
         assertFalse(deleted.isActive());
         assertTrue(deleted.isDelete());
+    }
+
+    @Test
+    void changePasswordReplacesTheHashAndRecordsTheUpdater() {
+        User updated = activeUser().changePassword("new-hash", "user-1");
+
+        assertEquals("new-hash", updated.getPassword());
+        assertEquals("user-1", updated.getUpdatedByUserOid());
+        assertFalse(updated.isFirstLogin());
+        assertEquals("david@example.com", updated.getEmail());
     }
 
     @Test

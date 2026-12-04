@@ -46,6 +46,7 @@ class UserMapperTest {
         User user = userMapper.toEntity(request, "hashed", "role-1", "creator-1", true);
 
         assertEquals("987654321", user.getPhoneNumber());
+        assertEquals(true, user.isFirstLogin());
     }
 
     @Test
@@ -93,6 +94,7 @@ class UserMapperTest {
         User updated = userMapper.applyUpdate(existingUser(), request, null, "editor-1");
 
         assertEquals("hashed", updated.getPassword());
+        assertEquals(true, updated.isFirstLogin());
     }
 
     @Test
@@ -122,6 +124,7 @@ class UserMapperTest {
         assertEquals("new-hash", updated.getPassword());
         assertEquals(false, updated.isActive());
         assertEquals("role-1", updated.getRoleId());
+        assertEquals(false, updated.isFirstLogin());
     }
 
     @Test

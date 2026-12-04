@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -172,6 +173,42 @@ class ProductTest {
                 UnsupportedOperationException.class,
                 () -> product.getUnitOfMeasures().add("uom-4")
         );
+    }
+
+    @Test
+    void buildTrimsBarcode() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .barcode("  7501234567890  ")
+                .build();
+
+        assertEquals("7501234567890", product.getBarcode());
+    }
+
+    @Test
+    void buildCollapsesBlankBarcodeToNull() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .barcode("   ")
+                .build();
+
+        assertNull(product.getBarcode());
+    }
+
+    @Test
+    void stockTransitionsPreserveBarcode() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .barcode("7501234567890")
+                .stock(4)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .build();
+
+        assertEquals("7501234567890", product.replenish(2).getBarcode());
+        assertEquals("7501234567890", product.decreaseStock(1).getBarcode());
+        assertEquals("7501234567890", product.withUnitPublicCost(20.0).getBarcode());
     }
 
     @Test

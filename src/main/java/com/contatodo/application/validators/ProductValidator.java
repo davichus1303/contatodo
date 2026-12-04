@@ -39,6 +39,7 @@ public class ProductValidator {
         fieldValidator.validateNonNegative(request.getUnitRealCost(), ProductConstants.PRODUCT_REAL_COST_REQUIRED, errors);
         fieldValidator.validateNonNegative(request.getUnitPublicCost(), ProductConstants.PRODUCT_PUBLIC_COST_REQUIRED, errors);
         fieldValidator.validateOptionalPositive(request.getPackSize(), ProductConstants.PRODUCT_PACK_SIZE_INVALID, errors);
+        validateOptionalBarcode(request.getBarcode(), errors);
         validateUnitOfMeasuresRequired(request.getUnitOfMeasures(), errors);
         fieldValidator.throwIfHasErrors(errors);
     }
@@ -63,8 +64,29 @@ public class ProductValidator {
             fieldValidator.validateNonNegative(request.getUnitPublicCost(), ProductConstants.PRODUCT_COST_INVALID, errors);
         }
         fieldValidator.validateOptionalPositive(request.getPackSize(), ProductConstants.PRODUCT_PACK_SIZE_INVALID, errors);
+        validateOptionalBarcode(request.getBarcode(), errors);
         validateUnitOfMeasuresIfPresent(request.getUnitOfMeasures(), errors);
         fieldValidator.throwIfHasErrors(errors);
+    }
+
+    /**
+     * Validates the optional barcode: absent or blank values are allowed, but a
+     * present value must not exceed the maximum accepted length.
+     *
+     * @param barcode Barcode supplied in the request.
+     * @param errors Error list to append to.
+     */
+    private void validateOptionalBarcode(String barcode, List<String> errors) {
+        if (barcode == null || barcode.isBlank()) {
+            return;
+        }
+        fieldValidator.validateLength(
+                barcode,
+                ProductConstants.PRODUCT_BARCODE_INVALID,
+                1,
+                ProductConstants.BARCODE_MAX_LENGTH,
+                errors
+        );
     }
 
     /**

@@ -5,6 +5,8 @@ package com.contatodo.shared.constants;
  */
 public final class ProductConstants {
 
+    public static final int BARCODE_MAX_LENGTH = 64;
+
     public static final String PRODUCT_CREATED = "Product created successfully.";
     public static final String PRODUCT_UPDATED = "Product updated successfully.";
     public static final String PRODUCT_NOT_FOUND = "Product not found.";
@@ -18,6 +20,7 @@ public final class ProductConstants {
     public static final String PRODUCT_UNIT_OF_MEASURE_REQUIRED = "At least one unit of measure is required.";
     public static final String PRODUCT_PACK_SIZE_INVALID = "Product pack size must be greater than zero.";
     public static final String PRODUCT_PACK_SIZE_REQUIRED = "Product pack size is required to convert a pack quantity.";
+    public static final String PRODUCT_BARCODE_INVALID = "Product barcode is invalid.";
     public static final String USER_NOT_FOUND = "User not found.";
 
     private ProductConstants() {
