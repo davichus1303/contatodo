@@ -58,6 +58,15 @@ public interface ProductRepository {
     Optional<Product> findByCode(CompanyOid companyOid, String code);
 
     /**
+     * Finds a product by barcode for the given company.
+     *
+     * @param companyOid Owning company, {@code null} keeps products without a company.
+     * @param barcode Manufacturer barcode.
+     * @return Optional product.
+     */
+    Optional<Product> findByBarcode(CompanyOid companyOid, String barcode);
+
+    /**
      * Finds products by name for the given company.
      *
      * @param companyOid Owning company, {@code null} keeps products without a company.

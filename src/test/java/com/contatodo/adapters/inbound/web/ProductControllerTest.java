@@ -73,6 +73,19 @@ class ProductControllerTest {
     }
 
     @Test
+    void getProductByBarcodeReturnsOk() throws Exception {
+        ProductResponse response = productResponse();
+        response.setBarcode("7501234567890");
+        when(productService.getProductByBarcode(any(), eq("7501234567890"))).thenReturn(response);
+
+        mockMvc.perform(get("/products/barcode/7501234567890")
+                        .param("companyOid", "c1")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.barcode").value("7501234567890"));
+    }
+
+    @Test
     void getAvailableProductsReturnsJoinedUnitOfMeasureDetails() throws Exception {
         ProductResponse response = productResponse();
         response.setUnitOfMeasureDetails(List.of(new UnitOfMeasureDetailResponse("uom-1", "Kilogramo", false)));

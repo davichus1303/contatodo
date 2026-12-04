@@ -425,4 +425,154 @@ class ProductServiceTest {
         assertTrue(exception.getDetails().contains("Unit of measure not found: uom-missing"));
         verify(productRepository, never()).save(any());
     }
+
+    @Test
+    void getProductByBarcodeDelegatesCompanyResolutionAndQueriesWithTheTrimmedValue() {
+        Product product = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .barcode("7501234567890")
+                .build();
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
+        when(productRepository.findByBarcode(CompanyOid.of("resolved-company"), "7501234567890"))
+                .thenReturn(Optional.of(product));
+        when(productMapper.toResponse(product)).thenReturn(new ProductResponse());
+
+        productService.getProductByBarcode("param-company", " 7501234567890 ");
+
+        verify(companyService).resolveReadCompanyOid("param-company");
+        verify(productRepository).findByBarcode(CompanyOid.of("resolved-company"), "7501234567890");
+        verify(productMapper).toResponse(product);
+    }
+
+    @Test
+    void getProductByUnknownBarcodeThrowsNotFound() {
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(CompanyOid.of("claim-company"));
+        when(productRepository.findByBarcode(CompanyOid.of("claim-company"), "999")).thenReturn(Optional.empty());
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> productService.getProductByBarcode("param-company", "999")
+        );
+        assertEquals(ProductConstants.PRODUCT_NOT_FOUND, exception.getMessage());
+    }
+
+    @Test
+    void getProductByBlankBarcodeThrowsNotFoundWithoutQuerying() {
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(CompanyOid.of("claim-company"));
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> productService.getProductByBarcode("param-company", "   ")
+        );
+
+        assertEquals(ProductConstants.PRODUCT_NOT_FOUND, exception.getMessage());
+        verify(productRepository, never()).findByBarcode(any(), any());
+    }
+
+    @Test
+    void createProductChecksBarcodeUniquenessWithTheTrimmedValue() {
+        CreateProductRequest request = createRequest();
+        request.setBarcode(" 7501234567890 ");
+        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
+        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(owner()));
+        when(companyService.resolveCompanyOid(nullable(String.class))).thenReturn(CompanyOid.of("company-1"));
+        when(productRepository.findTopByOrderByCodeDesc()).thenReturn(Optional.empty());
+        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+                .thenReturn(Optional.empty());
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
+
+        productService.createProduct(request);
+
+        verify(productRepository).findByBarcode(CompanyOid.of("company-1"), "7501234567890");
+        verify(productRepository).save(any());
+    }
+
+    @Test
+    void createProductRejectsABarcodeAlreadyUsedInTheCompany() {
+        CreateProductRequest request = createRequest();
+        request.setBarcode("7501234567890");
+        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
+        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(owner()));
+        when(companyService.resolveCompanyOid(nullable(String.class))).thenReturn(CompanyOid.of("company-1"));
+        when(productRepository.findTopByOrderByCodeDesc()).thenReturn(Optional.empty());
+        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+                .thenReturn(Optional.of(Product.builder().id("existing").name("Other").build()));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.createProduct(request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BARCODE_ALREADY_EXISTS));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProductAllowsKeepingItsOwnBarcode() {
+        Product existing = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .barcode("7501234567890")
+                .companyOid(CompanyOid.of("company-1"))
+                .build();
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.setBarcode("7501234567890");
+        when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
+        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+                .thenReturn(Optional.of(existing));
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"))).thenReturn(existing);
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
+
+        productService.updateProduct("p-1", request);
+
+        verify(productRepository).save(any());
+    }
+
+    @Test
+    void updateProductRejectsABarcodeUsedByAnotherProduct() {
+        Product existing = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .companyOid(CompanyOid.of("company-1"))
+                .build();
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.setBarcode("7501234567890");
+        when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
+        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+                .thenReturn(Optional.of(Product.builder().id("other").name("Other").build()));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.updateProduct("p-1", request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BARCODE_ALREADY_EXISTS));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProductClearsBarcodeWithoutCheckingUniqueness() {
+        Product existing = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .barcode("7501234567890")
+                .companyOid(CompanyOid.of("company-1"))
+                .build();
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.setBarcode("   ");
+        when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"))).thenReturn(existing);
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
+
+        productService.updateProduct("p-1", request);
+
+        verify(productRepository, never()).findByBarcode(any(), any());
+        verify(productRepository).save(any());
+    }
 }

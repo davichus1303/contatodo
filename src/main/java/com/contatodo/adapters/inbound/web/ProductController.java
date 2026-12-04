@@ -93,6 +93,20 @@ public class ProductController {
     }
 
     /**
+     * Retrieves a product by barcode.
+     *
+     * @param barcode Manufacturer barcode.
+     * @return Product response.
+     */
+    @GetMapping("/barcode/{barcode}")
+    public ResponseEntity<ApiResponse<ProductResponse>> getProductByBarcode(
+            @PathVariable String barcode,
+            @RequestParam(required = false) String companyOid) {
+        ProductResponse product = productService.getProductByBarcode(companyOid, barcode);
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, product);
+    }
+
+    /**
      * Retrieves products by name.
      *
      * @param name Product name.
