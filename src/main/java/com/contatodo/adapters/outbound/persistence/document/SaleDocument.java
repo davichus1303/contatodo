@@ -4,9 +4,15 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * MongoDB document for sales.
+ *
+ * <p>New sales persist their product lines in {@code products}. The singular
+ * {@code productOid}, {@code productName}, {@code quantity} and
+ * {@code unitOfMeasureOid} fields are kept only so sales created before the
+ * multi-product redesign can still be read.</p>
  */
 @Document(collection = "sales")
 public class SaleDocument {
@@ -14,8 +20,10 @@ public class SaleDocument {
     @Id
     private String id;
     private Long saleNumber;
+    private List<SaleProductDocument> products;
     private String productOid;
     private String productName;
+    private String userOid;
     private String byUserOid;
     private String companyOid;
     private Integer quantity;
@@ -45,6 +53,14 @@ public class SaleDocument {
         this.saleNumber = saleNumber;
     }
 
+    public List<SaleProductDocument> getProducts() {
+        return products;
+    }
+
+    public void setProducts(List<SaleProductDocument> products) {
+        this.products = products;
+    }
+
     public String getProductOid() {
         return productOid;
     }
@@ -59,6 +75,14 @@ public class SaleDocument {
 
     public void setProductName(String productName) {
         this.productName = productName;
+    }
+
+    public String getUserOid() {
+        return userOid;
+    }
+
+    public void setUserOid(String userOid) {
+        this.userOid = userOid;
     }
 
     public String getByUserOid() {

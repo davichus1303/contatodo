@@ -15,9 +15,8 @@ import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
 /**
  * Service containing deal business logic.
@@ -109,29 +108,39 @@ public class DealService {
     }
 
     /**
-     * Retrieves the active, non-deleted deal for the given company and product.
+     * Retrieves the active, non-deleted offers for the given company and product.
+     *
+     * <p>Offers are unique per product and quantity, so a product may expose
+     * several tiers. The list is ordered by quantity ascending to make the
+     * pricing progression stable for consumers.</p>
      *
      * @param requestedCompanyOid Company identifier supplied in the request.
      * @param productOid Product identifier supplied in the request.
-     * @return Deal response or an empty map when not found.
+     * @return Offer responses, or an empty list when the product has none.
      */
-    public Object getOfferByProduct(String requestedCompanyOid, String productOid) {
+    @SuppressWarnings("unchecked")
+    public List<DealResponse> getOffersByProduct(String requestedCompanyOid, String productOid) {
         validateRequiredString(requestedCompanyOid, DealConstants.COMPANY_OID_REQUIRED);
         validateRequiredString(productOid, DealConstants.PRODUCT_OID_REQUIRED);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
-        Cache cache = cacheManager.getCache(DealConstants.CACHE_DEAL_OFFER_BY_PRODUCT);
+        Cache cache = cacheManager.getCache(DealConstants.CACHE_DEAL_OFFERS_BY_PRODUCT);
         String key = offerKey(companyOid, productOid);
         if (cache != null) {
             Cache.ValueWrapper wrapper = cache.get(key);
-            if (wrapper != null) {
-                return wrapper.get();
+            if (wrapper != null && wrapper.get() instanceof List<?>) {
+                return (List<DealResponse>) wrapper.get();
             }
         }
 
-        Object response = dealRepository.findActiveByCompanyAndProduct(companyOid, productOid)
-                .<Object>map(dealMapper::toResponse)
-                .orElseGet(Map::of);
+        List<DealResponse> response = dealRepository.findActiveByCompanyAndProduct(companyOid, productOid)
+                .stream()
+                .sorted(Comparator.comparing(
+                        Deal::getQuantity,
+                        Comparator.nullsLast(Double::compareTo)
+                ))
+                .map(dealMapper::toResponse)
+                .toList();
         if (cache != null) {
             cache.put(key, response);
         }
@@ -148,7 +157,8 @@ public class DealService {
         validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
-        if (existsDealForCompanyAndProduct(companyOid, request.getProductOid())) {
+        if (existsDealForCompanyAndProductAndQuantity(
+                companyOid, request.getProductOid(), request.getQuantity())) {
             throw new InvalidRequestException(
                     ResponseConstants.VALIDATION_ERROR_MESSAGE,
                     List.of(DealConstants.ALREADY_EXISTS_ERROR)
@@ -163,14 +173,18 @@ public class DealService {
     }
 
     /**
-     * Checks whether a non-deleted deal already exists for the given company and product.
+     * Checks whether a non-deleted deal already exists for the given company,
+     * product and quantity.
      *
      * @param companyOid Owning company.
      * @param productOid Product identifier.
+     * @param quantity Deal quantity.
      * @return {@code true} when a non-deleted deal exists.
      */
-    public boolean existsDealForCompanyAndProduct(CompanyOid companyOid, String productOid) {
-        return dealRepository.findNotDeletedByCompanyAndProduct(companyOid, productOid).isPresent();
+    public boolean existsDealForCompanyAndProductAndQuantity(
+            CompanyOid companyOid, String productOid, Double quantity) {
+        return dealRepository.findNotDeletedByCompanyAndProductAndQuantity(companyOid, productOid, quantity)
+                .isPresent();
     }
 
     /**
@@ -192,6 +206,20 @@ public class DealService {
                         ResponseConstants.VALIDATION_ERROR_MESSAGE,
                         List.of(DealConstants.NOT_FOUND_ERROR)
                 ));
+
+        if (request.getQuantity() != null && !request.getQuantity().equals(existingDeal.getQuantity())) {
+            CompanyOid companyOid = CompanyOid.of(existingDeal.getCompanyOid());
+            boolean duplicated = dealRepository.findNotDeletedByCompanyAndProductAndQuantity(
+                            companyOid, existingDeal.getProductOid(), request.getQuantity())
+                    .filter(deal -> !deal.getId().equals(existingDeal.getId()))
+                    .isPresent();
+            if (duplicated) {
+                throw new InvalidRequestException(
+                        ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                        List.of(DealConstants.ALREADY_EXISTS_ERROR)
+                );
+            }
+        }
 
         LocalDateTime now = LocalDateTime.now();
         Deal updatedDeal = dealMapper.applyUpdate(existingDeal, request, now);
@@ -336,7 +364,7 @@ public class DealService {
         if (activeNotDeletedDealsCache != null) {
             activeNotDeletedDealsCache.evict(companyKey(companyOid));
         }
-        Cache offerCache = cacheManager.getCache(DealConstants.CACHE_DEAL_OFFER_BY_PRODUCT);
+        Cache offerCache = cacheManager.getCache(DealConstants.CACHE_DEAL_OFFERS_BY_PRODUCT);
         if (offerCache != null) {
             offerCache.evict(offerKey(companyOid, productOid));
         }

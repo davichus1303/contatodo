@@ -1,7 +1,10 @@
 package com.contatodo.application.mapper;
 
+import com.contatodo.application.dto.response.SaleProductResponse;
 import com.contatodo.application.dto.response.SaleResponse;
+import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import org.springframework.stereotype.Component;
 
@@ -25,14 +28,54 @@ public class SaleMapper implements ResponseMapper<Sale, SaleResponse> {
      * @return Sale response.
      */
     public SaleResponse toResponse(Sale sale) {
+        return toResponseWithDetails(sale, Map.of(), Map.of());
+    }
+
+    /**
+     * Maps sales to responses joining the current product names and the unit
+     * of measure details of every product line.
+     *
+     * <p>Only products and units present in the supplied maps are joined. A
+     * product missing from the catalog keeps the name snapshot stored in the
+     * sale, while a legacy line without a unit keeps a {@code null} unit name
+     * and abbreviation.</p>
+     *
+     * @param sales Sale entities.
+     * @param unitsByOid Units of measure keyed by identifier.
+     * @param productsByOid Products keyed by identifier.
+     * @return Sale responses with joined product and unit details.
+     */
+    public List<SaleResponse> toResponseListWithDetails(
+            List<Sale> sales,
+            Map<String, UnitOfMeasure> unitsByOid,
+            Map<String, Product> productsByOid
+    ) {
+        return sales.stream()
+                .map(sale -> toResponseWithDetails(sale, unitsByOid, productsByOid))
+                .toList();
+    }
+
+    /**
+     * Maps a sale to a response joining product names and unit details.
+     *
+     * @param sale Sale entity.
+     * @param unitsByOid Units of measure keyed by identifier.
+     * @param productsByOid Products keyed by identifier.
+     * @return Sale response with joined product and unit details.
+     */
+    public SaleResponse toResponseWithDetails(
+            Sale sale,
+            Map<String, UnitOfMeasure> unitsByOid,
+            Map<String, Product> productsByOid
+    ) {
         SaleResponse response = new SaleResponse();
         response.setId(sale.getId());
         response.setSaleNumber(sale.getSaleNumber());
-        response.setProductOid(sale.getProductOid());
-        response.setProductName(sale.getProductName());
+        response.setProducts(sale.getProducts().stream()
+                .map(product -> toProductResponse(product, unitsByOid, productsByOid))
+                .toList());
+        response.setUserOid(sale.getUserOid());
         response.setByUserOid(sale.getByUserOid());
-        response.setQuantity(sale.getQuantity());
-        response.setUnitOfMeasureOid(sale.getUnitOfMeasureOid());
         response.setTotalCost(sale.getTotalCost());
         response.setOriginalTotalPrice(sale.getOriginalTotalPrice());
         response.setTotalSalePrice(sale.getTotalSalePrice());
@@ -43,42 +86,28 @@ public class SaleMapper implements ResponseMapper<Sale, SaleResponse> {
         return response;
     }
 
-    /**
-     * Maps sales to responses joining the name and abbreviation of their unit
-     * of measure.
-     *
-     * <p>Only units present in the supplied map are joined, emulating an inner
-     * join between the sale unit identifier and the unit catalog. A legacy sale
-     * without a unit, or one referencing an inactive or missing unit, keeps a
-     * {@code null} name and abbreviation.</p>
-     *
-     * @param sales Sale entities.
-     * @param unitsByOid Units of measure keyed by identifier.
-     * @return Sale responses with the joined unit of measure details.
-     */
-    public List<SaleResponse> toResponseListWithUnitOfMeasureDetails(
-            List<Sale> sales,
-            Map<String, UnitOfMeasure> unitsByOid
+    private SaleProductResponse toProductResponse(
+            SaleProduct product,
+            Map<String, UnitOfMeasure> unitsByOid,
+            Map<String, Product> productsByOid
     ) {
-        return sales.stream()
-                .map(sale -> toResponseWithUnitOfMeasureDetails(sale, unitsByOid))
-                .toList();
-    }
-
-    /**
-     * Maps a sale to a response joining the name and abbreviation of its unit
-     * of measure.
-     *
-     * @param sale Sale entity.
-     * @param unitsByOid Units of measure keyed by identifier.
-     * @return Sale response with the joined unit of measure details.
-     */
-    public SaleResponse toResponseWithUnitOfMeasureDetails(Sale sale, Map<String, UnitOfMeasure> unitsByOid) {
-        SaleResponse response = toResponse(sale);
-        Optional<UnitOfMeasure> unit = Optional.ofNullable(sale.getUnitOfMeasureOid())
+        SaleProductResponse response = new SaleProductResponse();
+        response.setProductOid(product.getProductOid());
+        response.setProductName(resolveProductName(product, productsByOid));
+        response.setQuantity(product.getQuantity());
+        response.setUnitOfMeasureOid(product.getUnitOfMeasureOid());
+        response.setPartialPrice(product.getPartialPrice());
+        Optional<UnitOfMeasure> unit = Optional.ofNullable(product.getUnitOfMeasureOid())
                 .map(unitsByOid::get);
         response.setUnitOfMeasureName(unit.map(UnitOfMeasure::getName).orElse(null));
         response.setUnitOfMeasureAbbrev(unit.map(UnitOfMeasure::getAbrev).orElse(null));
         return response;
+    }
+
+    private String resolveProductName(SaleProduct product, Map<String, Product> productsByOid) {
+        return Optional.ofNullable(product.getProductOid())
+                .map(productsByOid::get)
+                .map(Product::getName)
+                .orElse(product.getProductName());
     }
 }

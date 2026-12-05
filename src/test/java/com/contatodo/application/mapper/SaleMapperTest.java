@@ -1,7 +1,9 @@
 package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.response.SaleResponse;
+import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import org.junit.jupiter.api.Test;
 
@@ -9,24 +11,33 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * Unit tests for {@link SaleMapper} unit of measure joining.
+ * Unit tests for {@link SaleMapper} product and unit of measure joining.
  */
 class SaleMapperTest {
 
     private final SaleMapper mapper = new SaleMapper();
 
-    private Sale sale(String unitOfMeasureOid) {
+    private SaleProduct product(String productOid, String productName, String unitOfMeasureOid) {
+        return SaleProduct.builder()
+                .productOid(productOid)
+                .productName(productName)
+                .quantity(2)
+                .unitOfMeasureOid(unitOfMeasureOid)
+                .partialPrice(30.0)
+                .build();
+    }
+
+    private Sale sale(String... unitOfMeasureOids) {
+        List<SaleProduct> products = java.util.stream.IntStream.range(0, unitOfMeasureOids.length)
+                .mapToObj(index -> product("product-" + index, "Stored name " + index, unitOfMeasureOids[index]))
+                .toList();
         return Sale.builder()
                 .id("sale-1")
                 .saleNumber(1L)
-                .productOid("product-1")
-                .productName("Cafe")
+                .products(products)
                 .byUserOid("user-1")
-                .quantity(2)
-                .unitOfMeasureOid(unitOfMeasureOid)
                 .totalCost(20.0)
                 .originalTotalPrice(30.0)
                 .totalSalePrice(30.0)
@@ -44,47 +55,69 @@ class SaleMapperTest {
                 .build();
     }
 
+    private Product currentProduct(String id, String name) {
+        return Product.builder()
+                .id(id)
+                .name(name)
+                .stock(10)
+                .code("1")
+                .isActive(true)
+                .build();
+    }
+
     @Test
-    void joinsTheNameAndAbbreviationOfTheSaleUnit() {
-        SaleResponse response = mapper.toResponseWithUnitOfMeasureDetails(
-                sale("uom-1"),
-                Map.of("uom-1", unit("uom-1", "Kilogramo", "kg"))
+    void joinsTheCurrentProductNameAndTheUnitDetailsOfEveryLine() {
+        SaleResponse response = mapper.toResponseWithDetails(
+                sale("uom-1", "uom-2"),
+                Map.of(
+                        "uom-1", unit("uom-1", "Kilogramo", "kg"),
+                        "uom-2", unit("uom-2", "Unidad", "u")
+                ),
+                Map.of(
+                        "product-0", currentProduct("product-0", "Current Cafe"),
+                        "product-1", currentProduct("product-1", "Current Sugar")
+                )
         );
 
-        assertEquals("Kilogramo", response.getUnitOfMeasureName());
-        assertEquals("kg", response.getUnitOfMeasureAbbrev());
-    }
-
-    @Test
-    void keepsTheUnitFieldsNullWhenTheUnitIsNotInTheCatalog() {
-        SaleResponse response = mapper.toResponseWithUnitOfMeasureDetails(
-                sale("uom-missing"),
-                Map.of("uom-1", unit("uom-1", "Kilogramo", "kg"))
+        assertEquals(
+                List.of("product-0", "product-1"),
+                response.getProducts().stream().map(line -> line.getProductOid()).toList()
         );
-
-        assertNull(response.getUnitOfMeasureName());
-        assertNull(response.getUnitOfMeasureAbbrev());
+        assertEquals("Current Cafe", response.getProducts().get(0).getProductName());
+        assertEquals("kg", response.getProducts().get(0).getUnitOfMeasureAbbrev());
+        assertEquals("Current Sugar", response.getProducts().get(1).getProductName());
+        assertEquals("u", response.getProducts().get(1).getUnitOfMeasureAbbrev());
+        assertEquals("user-1", response.getUserOid());
+        assertEquals("user-1", response.getByUserOid());
     }
 
     @Test
-    void keepsTheUnitFieldsNullForLegacySalesWithoutUnit() {
-        SaleResponse response = mapper.toResponseWithUnitOfMeasureDetails(sale(null), Map.of());
+    void keepsTheStoredProductNameWhenTheProductIsMissing() {
+        SaleResponse response = mapper.toResponseWithDetails(sale("uom-1"), Map.of(), Map.of());
 
-        assertNull(response.getUnitOfMeasureName());
-        assertNull(response.getUnitOfMeasureAbbrev());
+        assertEquals("Stored name 0", response.getProducts().get(0).getProductName());
     }
 
     @Test
-    void joinsTheUnitDetailsOfEverySale() {
-        List<SaleResponse> responses = mapper.toResponseListWithUnitOfMeasureDetails(
+    void keepsUnitFieldsNullForLegacyLinesWithoutUnit() {
+        SaleResponse response = mapper.toResponseWithDetails(sale((String) null), Map.of(), Map.of());
+
+        assertEquals(null, response.getProducts().get(0).getUnitOfMeasureName());
+        assertEquals(null, response.getProducts().get(0).getUnitOfMeasureAbbrev());
+    }
+
+    @Test
+    void mapsEverySaleInTheList() {
+        List<SaleResponse> responses = mapper.toResponseListWithDetails(
                 List.of(sale("uom-1"), sale("uom-2")),
                 Map.of(
                         "uom-1", unit("uom-1", "Kilogramo", "kg"),
                         "uom-2", unit("uom-2", "Unidad", "u")
-                )
+                ),
+                Map.of()
         );
 
-        assertEquals("kg", responses.get(0).getUnitOfMeasureAbbrev());
-        assertEquals("u", responses.get(1).getUnitOfMeasureAbbrev());
+        assertEquals("kg", responses.get(0).getProducts().get(0).getUnitOfMeasureAbbrev());
+        assertEquals("u", responses.get(1).getProducts().get(0).getUnitOfMeasureAbbrev());
     }
 }

@@ -24,7 +24,7 @@ public class CacheConfig {
         return new ConcurrentMapCacheManager(
                 DealConstants.CACHE_DEALS_BY_COMPANY,
                 DealConstants.CACHE_ACTIVE_NOT_DELETED_DEALS_BY_COMPANY,
-                DealConstants.CACHE_DEAL_OFFER_BY_PRODUCT
+                DealConstants.CACHE_DEAL_OFFERS_BY_PRODUCT
         );
     }
 }
