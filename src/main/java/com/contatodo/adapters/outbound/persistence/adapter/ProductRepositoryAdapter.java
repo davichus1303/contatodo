@@ -15,8 +15,10 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Adapter implementing the product repository port.
@@ -88,6 +90,19 @@ public class ProductRepositoryAdapter implements ProductRepository {
      * {@inheritDoc}
      */
     @Override
+    public List<Product> findByIds(CompanyOid companyOid, Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        Query query = companyQuery(companyOid);
+        query.addCriteria(Criteria.where("_id").in(ids));
+        return toEntityList(query);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public List<Product> findAll(CompanyOid companyOid) {
         return toEntityList(companyQuery(companyOid));
     }
@@ -119,8 +134,14 @@ public class ProductRepositoryAdapter implements ProductRepository {
      */
     @Override
     public List<Product> findByName(CompanyOid companyOid, String name) {
+        String normalizedName = name != null ? name.trim() : "";
+        if (normalizedName.isEmpty()) {
+            return List.of();
+        }
+
         Query query = companyQuery(companyOid);
-        query.addCriteria(Criteria.where("name").is(name));
+        query.addCriteria(Criteria.where("name").regex(Pattern.quote(normalizedName), "i"));
+        query.with(Sort.by(Sort.Direction.ASC, "name"));
         return toEntityList(query);
     }
 

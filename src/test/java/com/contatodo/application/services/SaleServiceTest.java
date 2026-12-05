@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
@@ -8,13 +9,14 @@ import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
+import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
-import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.exceptions.InsufficientStockException;
@@ -87,7 +89,12 @@ class SaleServiceTest {
     }
 
     private Product productWithStock(int stock) {
+        return productWithStock("product-1", stock);
+    }
+
+    private Product productWithStock(String id, int stock) {
         return Product.builder()
+                .id(id)
                 .name("Cafe")
                 .stock(stock)
                 .code("1")
@@ -99,13 +106,33 @@ class SaleServiceTest {
                 .build();
     }
 
-    private CreateSaleRequest saleRequest(Double totalSalePrice) {
+    private Product productWithPack(int stock, int packSize) {
+        return Product.builder()
+                .id("product-1")
+                .name("Cafe")
+                .packSize(packSize)
+                .stock(stock)
+                .code("1")
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .isActive(true)
+                .byUserOid("user-1")
+                .build();
+    }
+
+    private CreateSaleProductRequest productRequest(String productOid, int quantity, Double partialPrice) {
+        CreateSaleProductRequest product = new CreateSaleProductRequest();
+        product.setProductOid(productOid);
+        product.setQuantity(quantity);
+        product.setUnitOfMeasureOid("uom-1");
+        product.setPartialPrice(partialPrice);
+        return product;
+    }
+
+    private CreateSaleRequest saleRequest(Double partialPrice) {
         CreateSaleRequest request = new CreateSaleRequest();
-        request.setProductOid("product-1");
-        request.setQuantity(2);
-        request.setUnitOfMeasureOid("uom-1");
-        request.setIsPack(false);
-        request.setTotalSalePrice(totalSalePrice);
+        request.setProducts(List.of(productRequest("product-1", 2, partialPrice)));
         request.setNotes(null);
         return request;
     }
@@ -122,16 +149,19 @@ class SaleServiceTest {
                 .build();
     }
 
-    private Product productWithPack(int stock, int packSize) {
-        return Product.builder()
-                .name("Cafe")
-                .packSize(packSize)
-                .stock(stock)
-                .code("1")
-                .realCost(10.0)
-                .unitRealCost(10.0)
-                .unitPublicCost(15.0)
-                .isActive(true)
+    private SaleProduct storedLine(String productOid, String unitOid) {
+        return SaleProduct.builder()
+                .productOid(productOid)
+                .productName("Cafe")
+                .quantity(1)
+                .unitOfMeasureOid(unitOid)
+                .partialPrice(20.0)
+                .build();
+    }
+
+    private Sale storedSale(String productOid, String unitOid) {
+        return Sale.builder()
+                .products(List.of(storedLine(productOid, unitOid)))
                 .byUserOid("user-1")
                 .build();
     }
@@ -222,10 +252,7 @@ class SaleServiceTest {
 
     @Test
     void createSaleRejectsASaleWithoutSessionCompanyNorParameter() {
-        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
-        when(userRepository.findById("user-1")).thenReturn(Optional.of(
-                User.builder().id("user-1").userName("david").email("d@example.com").password("x").name("D").build()
-        ));
+        stubAuthenticatedContext();
         when(companyService.resolveRequiredCompanyOid(any())).thenThrow(
                 new ResourceNotFoundException(AuthConstants.COMPANY_CONTEXT_REQUIRED)
         );
@@ -243,8 +270,8 @@ class SaleServiceTest {
     @Test
     void getTodaySalesDelegatesCompanyResolutionAndQueriesWithTheResult() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
-        when(saleRepository.findBySaleDate(eq(CompanyOid.of("resolved-company")), any())).thenReturn(java.util.List.of());
-        when(saleMapper.toResponseListWithUnitOfMeasureDetails(any(), any())).thenReturn(java.util.List.of());
+        when(saleRepository.findBySaleDate(eq(CompanyOid.of("resolved-company")), any())).thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
 
         saleService.getTodaySales("param-company");
 
@@ -255,14 +282,12 @@ class SaleServiceTest {
     @Test
     void getTodaySalesJoinsTheActiveUnitOfMeasureName() {
         CompanyOid companyOid = CompanyOid.of("company-1");
-        Sale sale = Sale.builder()
-                .productOid("product-1")
-                .quantity(1)
-                .byUserOid("user-1")
-                .unitOfMeasureOid("uom-1")
-                .build();
+        Sale sale = storedSale("product-1", "uom-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(saleRepository.findBySaleDate(eq(companyOid), any())).thenReturn(List.of(sale));
+        when(productRepository.findByIds(companyOid, java.util.Set.of("product-1"))).thenReturn(List.of(
+                productWithStock("product-1", 5)
+        ));
         when(unitOfMeasureRepository.findActiveByCompany(companyOid)).thenReturn(List.of(
                 UnitOfMeasure.builder()
                         .id("uom-1")
@@ -273,27 +298,26 @@ class SaleServiceTest {
                         .isDeleted(false)
                         .build()
         ));
-        when(saleMapper.toResponseListWithUnitOfMeasureDetails(any(), any())).thenReturn(List.of(new SaleResponse()));
+        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of(new SaleResponse()));
 
         saleService.getTodaySales(null);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, UnitOfMeasure>> unitsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(saleMapper).toResponseListWithUnitOfMeasureDetails(eq(List.of(sale)), unitsCaptor.capture());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Product>> productsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(saleMapper).toResponseListWithDetails(eq(List.of(sale)), unitsCaptor.capture(), productsCaptor.capture());
         assertEquals("Kilogramo", unitsCaptor.getValue().get("uom-1").getName());
+        assertEquals("Cafe", productsCaptor.getValue().get("product-1").getName());
     }
 
     @Test
     void getTodaySalesDoesNotQueryUnitsForLegacySalesWithoutUnit() {
         CompanyOid companyOid = CompanyOid.of("company-1");
-        Sale sale = Sale.builder()
-                .productOid("product-1")
-                .quantity(1)
-                .byUserOid("user-1")
-                .build();
+        Sale sale = storedSale("product-1", null);
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(saleRepository.findBySaleDate(eq(companyOid), any())).thenReturn(List.of(sale));
-        when(saleMapper.toResponseListWithUnitOfMeasureDetails(any(), any())).thenReturn(List.of(new SaleResponse()));
+        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of(new SaleResponse()));
 
         saleService.getTodaySales(null);
 
@@ -319,8 +343,8 @@ class SaleServiceTest {
     void getSalesByDateRangeDelegatesCompanyResolutionAndQueriesWithTheResult() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
         when(saleRepository.findBySaleDateBetween(eq(CompanyOid.of("param-company")), any(), any()))
-                .thenReturn(java.util.List.of());
-        when(saleMapper.toResponseListWithUnitOfMeasureDetails(any(), any())).thenReturn(java.util.List.of());
+                .thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
 
         saleService.getSalesByDateRange("param-company", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
 
@@ -345,35 +369,84 @@ class SaleServiceTest {
         ArgumentCaptor<Sale> saleCaptor = ArgumentCaptor.forClass(Sale.class);
         verify(productRepository).save(any());
         verify(saleRepository).save(saleCaptor.capture());
-        assertEquals("uom-1", saleCaptor.getValue().getUnitOfMeasureOid());
-        assertEquals(2, saleCaptor.getValue().getQuantity());
+        assertEquals(
+                List.of("product-1"),
+                saleCaptor.getValue().getProducts().stream().map(line -> line.getProductOid()).toList()
+        );
+        assertEquals("uom-1", saleCaptor.getValue().getProducts().get(0).getUnitOfMeasureOid());
+        assertEquals(2, saleCaptor.getValue().getProducts().get(0).getQuantity());
+        assertEquals("user-1", saleCaptor.getValue().getUserOid());
         assertEquals(expected, response);
     }
 
     @Test
-    void createSaleAcceptsALegacyUnitWithoutPackFlag() {
+    void createSaleAcceptsEveryProductLineInTheSameSale() {
         stubAuthenticatedContext();
         stubCompany(CompanyOid.of("company-1"));
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
-                .thenReturn(Optional.of(productWithStock(5)));
-        when(unitOfMeasureRepository.findActiveByCompanyAndOid(CompanyOid.of("company-1"), "uom-1"))
-                .thenReturn(Optional.of(UnitOfMeasure.builder()
-                        .id("uom-1")
-                        .name("Kilogramo")
-                        .abrev("kg")
-                        .companyOid("company-1")
-                        .isActive(true)
-                        .isDeleted(false)
-                        .build()));
+                .thenReturn(Optional.of(productWithStock("product-1", 5)));
+        Product secondProduct = Product.builder()
+                .id("product-2")
+                .name("Azucar")
+                .stock(5)
+                .code("2")
+                .realCost(5.0)
+                .unitRealCost(5.0)
+                .unitPublicCost(8.0)
+                .isActive(true)
+                .byUserOid("user-1")
+                .build();
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-2"))
+                .thenReturn(Optional.of(secondProduct));
+        stubValidUnit();
         when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
-        saleService.createSale(saleRequest(40.0));
+        CreateSaleRequest request = new CreateSaleRequest();
+        request.setProducts(List.of(
+                productRequest("product-1", 2, 40.0),
+                productRequest("product-2", 3, 20.0)
+        ));
+
+        saleService.createSale(request);
+
+        ArgumentCaptor<Sale> saleCaptor = ArgumentCaptor.forClass(Sale.class);
+        verify(saleRepository).save(saleCaptor.capture());
+        Sale sale = saleCaptor.getValue();
+        assertEquals(
+                List.of("product-1", "product-2"),
+                sale.getProducts().stream().map(line -> line.getProductOid()).toList()
+        );
+        assertEquals(35.0, sale.getTotalCost());
+        assertEquals(60.0, sale.getTotalSalePrice());
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.times(2)).save(any());
+    }
+
+    @Test
+    void createSaleAccumulatesRepeatedProductLinesBeforeSavingStock() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithStock(10)));
+        stubValidUnit();
+        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        CreateSaleRequest request = new CreateSaleRequest();
+        request.setProducts(List.of(
+                productRequest("product-1", 2, 40.0),
+                productRequest("product-1", 3, 60.0)
+        ));
+
+        saleService.createSale(request);
 
         ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
         verify(productRepository).save(productCaptor.capture());
-        assertEquals(3, productCaptor.getValue().getStock());
+        assertEquals(5, productCaptor.getValue().getStock());
+        verify(productRepository, org.mockito.Mockito.times(1))
+                .findByIdAndCompany(CompanyOid.of("company-1"), "product-1");
     }
 
     @Test
@@ -387,11 +460,7 @@ class SaleServiceTest {
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
-        CreateSaleRequest request = saleRequest(300.0);
-        request.setIsPack(true);
-        request.setQuantity(2);
-
-        saleService.createSale(request);
+        saleService.createSale(saleRequest(300.0));
 
         ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
         verify(productRepository).save(productCaptor.capture());
@@ -399,13 +468,13 @@ class SaleServiceTest {
 
         ArgumentCaptor<Sale> saleCaptor = ArgumentCaptor.forClass(Sale.class);
         verify(saleRepository).save(saleCaptor.capture());
-        assertEquals(24, saleCaptor.getValue().getQuantity());
+        assertEquals(24, saleCaptor.getValue().getProducts().get(0).getQuantity());
         assertEquals(240.0, saleCaptor.getValue().getTotalCost());
-        assertEquals("uom-1", saleCaptor.getValue().getUnitOfMeasureOid());
+        assertEquals("uom-1", saleCaptor.getValue().getProducts().get(0).getUnitOfMeasureOid());
     }
 
     @Test
-    void createSaleUsesTheProductPackSizeWhenTheRequestOmitsIt() {
+    void createSaleUsesTheProductPackSizeWhenTheLineIsSoldByPack() {
         stubAuthenticatedContext();
         stubCompany(CompanyOid.of("company-1"));
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
@@ -415,11 +484,7 @@ class SaleServiceTest {
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
-        CreateSaleRequest request = saleRequest(240.0);
-        request.setIsPack(true);
-        request.setQuantity(2);
-
-        saleService.createSale(request);
+        saleService.createSale(saleRequest(240.0));
 
         ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
         verify(productRepository).save(productCaptor.capture());
@@ -427,28 +492,7 @@ class SaleServiceTest {
 
         ArgumentCaptor<Sale> saleCaptor = ArgumentCaptor.forClass(Sale.class);
         verify(saleRepository).save(saleCaptor.capture());
-        assertEquals(20, saleCaptor.getValue().getQuantity());
-    }
-
-    @Test
-    void createSaleRejectsAPackFlagThatDoesNotMatchTheConfiguredUnit() {
-        stubAuthenticatedContext();
-        stubCompany(CompanyOid.of("company-1"));
-        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
-                .thenReturn(Optional.of(productWithStock(5)));
-        stubPackUnit();
-
-        CreateSaleRequest request = saleRequest(40.0);
-        request.setIsPack(false);
-
-        InvalidRequestException exception = assertThrows(
-                InvalidRequestException.class,
-                () -> saleService.createSale(request)
-        );
-
-        assertTrue(exception.getDetails().contains(SaleConstants.SALE_IS_PACK_MISMATCH));
-        verify(productRepository, never()).save(any());
-        verify(saleRepository, never()).save(any());
+        assertEquals(20, saleCaptor.getValue().getProducts().get(0).getQuantity());
     }
 
     @Test
@@ -460,8 +504,7 @@ class SaleServiceTest {
         stubPackUnit();
 
         CreateSaleRequest request = saleRequest(400.0);
-        request.setIsPack(true);
-        request.setQuantity(4);
+        request.getProducts().get(0).setQuantity(4);
 
         InvalidRequestException exception = assertThrows(
                 InvalidRequestException.class,
@@ -469,6 +512,23 @@ class SaleServiceTest {
         );
 
         assertTrue(exception.getDetails().contains(SaleConstants.SALE_PACK_SIZE_REQUIRED));
+        verify(productRepository, never()).save(any());
+        verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSaleRejectsAnUnprofitableSaleWithoutSavingStock() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithStock(5)));
+        stubValidUnit();
+
+        assertThrows(
+                com.contatodo.shared.exceptions.SaleWithoutProfitException.class,
+                () -> saleService.createSale(saleRequest(15.0))
+        );
+
         verify(productRepository, never()).save(any());
         verify(saleRepository, never()).save(any());
     }
@@ -483,7 +543,7 @@ class SaleServiceTest {
                 .thenReturn(Optional.empty());
 
         CreateSaleRequest request = saleRequest(40.0);
-        request.setUnitOfMeasureOid("uom-missing");
+        request.getProducts().get(0).setUnitOfMeasureOid("uom-missing");
 
         InvalidRequestException exception = assertThrows(
                 InvalidRequestException.class,

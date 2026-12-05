@@ -1,8 +1,11 @@
 package com.contatodo.adapters.outbound.persistence.mapper;
 
 import com.contatodo.adapters.outbound.persistence.document.SaleDocument;
+import com.contatodo.adapters.outbound.persistence.document.SaleProductDocument;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.Money;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -23,14 +26,14 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
         SaleDocument document = new SaleDocument();
         document.setId(sale.getId());
         document.setSaleNumber(sale.getSaleNumber());
-        document.setProductOid(sale.getProductOid());
-        document.setProductName(sale.getProductName());
+        document.setProducts(sale.getProducts().stream()
+                .map(this::toProductDocument)
+                .toList());
+        document.setUserOid(sale.getUserOid());
         document.setByUserOid(sale.getByUserOid());
         document.setCompanyOid(sale.getCompanyOid() != null
                 ? sale.getCompanyOid().value()
                 : null);
-        document.setQuantity(sale.getQuantity());
-        document.setUnitOfMeasureOid(sale.getUnitOfMeasureOid());
         document.setTotalCost(sale.getTotalCost());
         document.setOriginalTotalPrice(sale.getOriginalTotalPrice());
         document.setTotalSalePrice(sale.getTotalSalePrice());
@@ -39,6 +42,7 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
         document.setCreatedDate(sale.getCreatedDate());
         document.setUpdatedDate(sale.getUpdatedDate());
         document.setIsDeleted(sale.getIsDeleted());
+        applyLegacyFields(document, sale);
         return document;
     }
 
@@ -52,14 +56,12 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
         return Sale.builder()
                 .id(document.getId())
                 .saleNumber(document.getSaleNumber())
-                .productOid(document.getProductOid())
-                .productName(document.getProductName())
+                .products(toProducts(document))
+                .userOid(document.getUserOid())
                 .byUserOid(document.getByUserOid())
                 .companyOid(document.getCompanyOid() != null
                         ? CompanyOid.of(document.getCompanyOid())
                         : null)
-                .quantity(document.getQuantity())
-                .unitOfMeasureOid(document.getUnitOfMeasureOid())
                 .totalCost(document.getTotalCost())
                 .originalTotalPrice(document.getOriginalTotalPrice())
                 .totalSalePrice(document.getTotalSalePrice())
@@ -69,5 +71,87 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
                 .updatedDate(document.getUpdatedDate())
                 .isDeleted(document.getIsDeleted())
                 .build();
+    }
+
+    private SaleProductDocument toProductDocument(SaleProduct product) {
+        SaleProductDocument document = new SaleProductDocument();
+        document.setProductOid(product.getProductOid());
+        document.setProductName(product.getProductName());
+        document.setQuantity(product.getQuantity());
+        document.setUnitOfMeasureOid(product.getUnitOfMeasureOid());
+        document.setPartialPrice(product.getPartialPrice());
+        document.setUnitRealCost(toDouble(product.getUnitRealCost()));
+        document.setUnitPublicCost(toDouble(product.getUnitPublicCost()));
+        return document;
+    }
+
+    private List<SaleProduct> toProducts(SaleDocument document) {
+        List<SaleProductDocument> productDocuments = document.getProducts();
+        if (productDocuments != null && !productDocuments.isEmpty()) {
+            return productDocuments.stream()
+                    .map(this::toProduct)
+                    .toList();
+        }
+        return toLegacyProducts(document);
+    }
+
+    private SaleProduct toProduct(SaleProductDocument document) {
+        return SaleProduct.builder()
+                .productOid(document.getProductOid())
+                .productName(document.getProductName())
+                .quantity(document.getQuantity())
+                .unitOfMeasureOid(document.getUnitOfMeasureOid())
+                .partialPrice(document.getPartialPrice())
+                .unitRealCost(toMoney(document.getUnitRealCost()))
+                .unitPublicCost(toMoney(document.getUnitPublicCost()))
+                .build();
+    }
+
+    private List<SaleProduct> toLegacyProducts(SaleDocument document) {
+        String legacyProductOid = document.getProductOid();
+        if (isBlank(legacyProductOid)) {
+            return List.of();
+        }
+        Integer quantity = document.getQuantity() != null ? document.getQuantity() : 1;
+        SaleProduct legacyProduct = SaleProduct.builder()
+                .productOid(legacyProductOid)
+                .productName(document.getProductName())
+                .quantity(quantity)
+                .unitOfMeasureOid(document.getUnitOfMeasureOid())
+                .partialPrice(document.getTotalSalePrice())
+                .unitRealCost(unitMoney(document.getTotalCost(), quantity))
+                .unitPublicCost(unitMoney(document.getOriginalTotalPrice(), quantity))
+                .build();
+        return List.of(legacyProduct);
+    }
+
+    private void applyLegacyFields(SaleDocument document, Sale sale) {
+        if (sale.getProducts().size() != 1) {
+            return;
+        }
+        SaleProduct product = sale.getProducts().get(0);
+        document.setProductOid(product.getProductOid());
+        document.setProductName(product.getProductName());
+        document.setQuantity(product.getQuantity());
+        document.setUnitOfMeasureOid(product.getUnitOfMeasureOid());
+    }
+
+    private Money toMoney(Double value) {
+        return value != null ? Money.of(value) : null;
+    }
+
+    private Money unitMoney(Double total, Integer quantity) {
+        if (total == null || quantity == null || quantity <= 0) {
+            return null;
+        }
+        return Money.of(total / quantity);
+    }
+
+    private Double toDouble(Money money) {
+        return money != null ? money.toDouble() : null;
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 }

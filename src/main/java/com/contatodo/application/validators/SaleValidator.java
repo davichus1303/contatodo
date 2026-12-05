@@ -1,5 +1,6 @@
 package com.contatodo.application.validators;
 
+import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.validators.FieldValidator;
@@ -31,14 +32,26 @@ public class SaleValidator {
      */
     public void validateCreateRequest(CreateSaleRequest request) {
         List<String> errors = fieldValidator.createErrorList();
-        fieldValidator.validateRequired(request.getProductOid(), SaleConstants.SALE_PRODUCT_OID_REQUIRED, errors);
-        fieldValidator.validateNonNegative(request.getQuantity(), SaleConstants.SALE_QUANTITY_REQUIRED, errors);
-        fieldValidator.validateRequired(request.getUnitOfMeasureOid(), SaleConstants.SALE_UNIT_OF_MEASURE_REQUIRED, errors);
-        if (request.getIsPack() == null) {
-            errors.add(SaleConstants.SALE_IS_PACK_REQUIRED);
+        if (request.getProducts() == null || request.getProducts().isEmpty()) {
+            errors.add(SaleConstants.SALE_PRODUCTS_REQUIRED);
+        } else {
+            request.getProducts().forEach(product -> validateProduct(product, errors));
         }
-        fieldValidator.validateOptionalPositive(request.getPackSize(), SaleConstants.SALE_PACK_SIZE_REQUIRED, errors);
-        fieldValidator.validateNonNegative(request.getTotalSalePrice(), SaleConstants.SALE_TOTAL_SALE_PRICE_REQUIRED, errors);
         fieldValidator.throwIfHasErrors(errors);
+    }
+
+    private void validateProduct(CreateSaleProductRequest product, List<String> errors) {
+        if (product == null) {
+            errors.add(SaleConstants.SALE_PRODUCT_OID_REQUIRED);
+            return;
+        }
+        fieldValidator.validateRequired(product.getProductOid(), SaleConstants.SALE_PRODUCT_OID_REQUIRED, errors);
+        fieldValidator.validateRequiredPositive(product.getQuantity(), SaleConstants.SALE_QUANTITY_REQUIRED, errors);
+        fieldValidator.validateRequired(
+                product.getUnitOfMeasureOid(),
+                SaleConstants.SALE_UNIT_OF_MEASURE_REQUIRED,
+                errors
+        );
+        fieldValidator.validateNonNegative(product.getPartialPrice(), SaleConstants.SALE_PARTIAL_PRICE_REQUIRED, errors);
     }
 }

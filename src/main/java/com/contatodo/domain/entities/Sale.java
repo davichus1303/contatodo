@@ -7,13 +7,14 @@ import com.contatodo.shared.exceptions.SaleWithoutProfitException;
 import com.contatodo.shared.utils.EntityValidation;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * Domain entity representing a sale.
  *
- * <p>Instances are immutable. New sales can only be created through
- * {@link #place(Long, String, String, String, Integer, Double, Money, Money, String)},
+ * <p>Instances are immutable. A sale groups one or more product lines and can
+ * only be created through {@link #place(Long, List, String, String, CompanyOid)},
  * which enforces the business rule that every sale must generate profit.
  * Hydration from persistence uses {@link Builder#build()}, which only checks
  * structural integrity so legacy data can still be read.</p>
@@ -22,12 +23,10 @@ public final class Sale {
 
     private final String id;
     private final Long saleNumber;
-    private final String productOid;
-    private final String productName;
+    private final List<SaleProduct> products;
+    private final String userOid;
     private final String byUserOid;
     private final CompanyOid companyOid;
-    private final Integer quantity;
-    private final String unitOfMeasureOid;
     private final Double totalCost;
     private final Double originalTotalPrice;
     private final Double totalSalePrice;
@@ -45,12 +44,10 @@ public final class Sale {
     private Sale(Builder builder) {
         this.id = builder.id;
         this.saleNumber = builder.saleNumber;
-        this.productOid = builder.productOid;
-        this.productName = builder.productName;
-        this.byUserOid = builder.byUserOid;
+        this.products = builder.products == null ? List.of() : List.copyOf(builder.products);
+        this.userOid = builder.userOid != null ? builder.userOid : builder.byUserOid;
+        this.byUserOid = builder.byUserOid != null ? builder.byUserOid : builder.userOid;
         this.companyOid = builder.companyOid;
-        this.quantity = builder.quantity;
-        this.unitOfMeasureOid = builder.unitOfMeasureOid;
         this.totalCost = builder.totalCost;
         this.originalTotalPrice = builder.originalTotalPrice;
         this.totalSalePrice = builder.totalSalePrice;
@@ -74,88 +71,44 @@ public final class Sale {
      * Places a new sale enforcing the profit invariant.
      *
      * @param saleNumber Sequential daily sale number.
-     * @param productOid Product identifier.
-     * @param productName Product name at the time of the sale.
-     * @param byUserOid Selling user identifier.
-     * @param quantity Sold quantity.
-     * @param unitOfMeasureOid Unit of measure in which the sale is registered.
-     * @param totalSalePrice Agreed total sale price.
-     * @param unitRealCost Real unit cost of the product.
-     * @param unitPublicCost List unit price of the product.
-     * @param notes Optional sale notes.
-     * @return Immutable sale ready to persist.
-     * @throws SaleWithoutProfitException if the sale price does not exceed the total cost.
-     * @throws InvalidEntityStateException if mandatory fields are missing.
-     */
-    public static Sale place(
-            Long saleNumber,
-            String productOid,
-            String productName,
-            String byUserOid,
-            Integer quantity,
-            String unitOfMeasureOid,
-            Double totalSalePrice,
-            Money unitRealCost,
-            Money unitPublicCost,
-            String notes
-    ) {
-        return place(saleNumber, productOid, productName, byUserOid, quantity, unitOfMeasureOid,
-                totalSalePrice, unitRealCost, unitPublicCost, notes, null);
-    }
-
-    /**
-     * Places a new sale enforcing the profit invariant.
-     *
-     * @param saleNumber Sequential daily sale number.
-     * @param productOid Product identifier.
-     * @param productName Product name at the time of the sale.
-     * @param byUserOid Selling user identifier.
-     * @param quantity Sold quantity.
-     * @param unitOfMeasureOid Unit of measure in which the sale is registered.
-     * @param totalSalePrice Agreed total sale price.
-     * @param unitRealCost Real unit cost of the product.
-     * @param unitPublicCost List unit price of the product.
+     * @param products Product lines included in the sale.
+     * @param userOid Selling user identifier.
      * @param notes Optional sale notes.
      * @param companyOid Owning company identifier (null for root).
      * @return Immutable sale ready to persist.
      * @throws SaleWithoutProfitException if the sale price does not exceed the total cost.
-     * @throws InvalidEntityStateException if mandatory fields are missing.
+     * @throws com.contatodo.domain.exception.InvalidEntityStateException if mandatory fields are missing.
      */
     public static Sale place(
             Long saleNumber,
-            String productOid,
-            String productName,
-            String byUserOid,
-            Integer quantity,
-            String unitOfMeasureOid,
-            Double totalSalePrice,
-            Money unitRealCost,
-            Money unitPublicCost,
+            List<SaleProduct> products,
+            String userOid,
             String notes,
             CompanyOid companyOid
     ) {
-        Objects.requireNonNull(unitRealCost, "Unit real cost must not be null");
-        Objects.requireNonNull(unitPublicCost, "Unit public cost must not be null");
-        Objects.requireNonNull(quantity, "Quantity must not be null");
+        Objects.requireNonNull(products, "Sale products must not be null");
+        Money totalCost = Money.zero();
+        Money originalTotalPrice = Money.zero();
+        Money totalSalePrice = Money.zero();
+        for (SaleProduct product : products) {
+            totalCost = totalCost.add(product.totalCost());
+            originalTotalPrice = originalTotalPrice.add(product.originalTotalPrice());
+            totalSalePrice = totalSalePrice.add(product.salePrice());
+        }
 
-        Money totalCost = unitRealCost.multiply(quantity);
-        Money originalTotalPrice = unitPublicCost.multiply(quantity);
-
-        if (!Money.of(totalSalePrice).isGreaterThan(totalCost)) {
+        if (!totalSalePrice.isGreaterThan(totalCost)) {
             throw new SaleWithoutProfitException(SaleConstants.SALE_WITHOUT_PROFIT);
         }
         LocalDateTime now = LocalDateTime.now();
         return builder()
                 .saleNumber(saleNumber)
-                .productOid(productOid)
-                .productName(productName)
-                .byUserOid(byUserOid)
+                .products(products)
+                .userOid(userOid)
+                .byUserOid(userOid)
                 .companyOid(companyOid)
-                .quantity(quantity)
-                .unitOfMeasureOid(unitOfMeasureOid)
                 .totalCost(totalCost.toDouble())
                 .originalTotalPrice(originalTotalPrice.toDouble())
-                .totalSalePrice(totalSalePrice)
+                .totalSalePrice(totalSalePrice.toDouble())
                 .saleDate(now)
                 .notes(notes)
                 .createdDate(now)
@@ -172,12 +125,22 @@ public final class Sale {
         return saleNumber;
     }
 
-    public String getProductOid() {
-        return productOid;
+    /**
+     * Gets the product lines included in the sale.
+     *
+     * @return Unmodifiable list of product lines.
+     */
+    public List<SaleProduct> getProducts() {
+        return products;
     }
 
-    public String getProductName() {
-        return productName;
+    /**
+     * Gets the identifier of the user who registered the sale.
+     *
+     * @return Selling user identifier.
+     */
+    public String getUserOid() {
+        return userOid;
     }
 
     public String getByUserOid() {
@@ -186,19 +149,6 @@ public final class Sale {
 
     public CompanyOid getCompanyOid() {
         return companyOid;
-    }
-
-    public Integer getQuantity() {
-        return quantity;
-    }
-
-    /**
-     * Returns the unit of measure in which the sale was registered.
-     *
-     * @return Unit of measure identifier, or null for legacy sales.
-     */
-    public String getUnitOfMeasureOid() {
-        return unitOfMeasureOid;
     }
 
     public Double getTotalCost() {
@@ -240,12 +190,10 @@ public final class Sale {
 
         private String id;
         private Long saleNumber;
-        private String productOid;
-        private String productName;
+        private List<SaleProduct> products;
+        private String userOid;
         private String byUserOid;
         private CompanyOid companyOid;
-        private Integer quantity;
-        private String unitOfMeasureOid;
         private Double totalCost;
         private Double originalTotalPrice;
         private Double totalSalePrice;
@@ -278,24 +226,24 @@ public final class Sale {
         }
 
         /**
-         * Sets the product identifier.
+         * Sets the product lines included in the sale.
          *
-         * @param productOid Product identifier.
+         * @param products Product lines.
          * @return This builder.
          */
-        public Builder productOid(String productOid) {
-            this.productOid = productOid;
+        public Builder products(List<SaleProduct> products) {
+            this.products = products;
             return this;
         }
 
         /**
-         * Sets the product name snapshot.
+         * Sets the identifier of the user who registered the sale.
          *
-         * @param productName Product name.
+         * @param userOid User identifier.
          * @return This builder.
          */
-        public Builder productName(String productName) {
-            this.productName = productName;
+        public Builder userOid(String userOid) {
+            this.userOid = userOid;
             return this;
         }
 
@@ -318,28 +266,6 @@ public final class Sale {
          */
         public Builder companyOid(CompanyOid companyOid) {
             this.companyOid = companyOid;
-            return this;
-        }
-
-        /**
-         * Sets the sold quantity.
-         *
-         * @param quantity Quantity.
-         * @return This builder.
-         */
-        public Builder quantity(Integer quantity) {
-            this.quantity = quantity;
-            return this;
-        }
-
-        /**
-         * Sets the unit of measure in which the sale is registered.
-         *
-         * @param unitOfMeasureOid Unit of measure identifier.
-         * @return This builder.
-         */
-        public Builder unitOfMeasureOid(String unitOfMeasureOid) {
-            this.unitOfMeasureOid = unitOfMeasureOid;
             return this;
         }
 
@@ -435,12 +361,18 @@ public final class Sale {
          * Builds the sale validating its structural invariants.
          *
          * @return Immutable sale.
-         * @throws com.contatodo.domain.exception.InvalidEntityStateException if mandatory fields are missing or quantity is not positive.
+         * @throws com.contatodo.domain.exception.InvalidEntityStateException if mandatory fields are missing.
          */
         public Sale build() {
-            EntityValidation.requireNotBlank(productOid, SaleConstants.SALE_PRODUCT_OID_REQUIRED);
-            EntityValidation.requirePositive(quantity, SaleConstants.SALE_QUANTITY_REQUIRED);
-            EntityValidation.requireNotBlank(byUserOid, SaleConstants.USER_NOT_FOUND);
+            if (products == null || products.isEmpty()) {
+                throw new com.contatodo.domain.exception.InvalidEntityStateException(
+                        SaleConstants.SALE_PRODUCTS_REQUIRED
+                );
+            }
+            EntityValidation.requireNotBlank(
+                    userOid != null ? userOid : byUserOid,
+                    SaleConstants.USER_NOT_FOUND
+            );
             return new Sale(this);
         }
     }

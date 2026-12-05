@@ -109,6 +109,23 @@ public class FieldValidator {
     }
 
     /**
+     * Validates that a numeric value is present and greater than zero.
+     *
+     * @param value Numeric value.
+     * @param fieldName Field name for error messages.
+     * @param errors Error list to append to.
+     */
+    public void validateRequiredPositive(Number value, String fieldName, List<String> errors) {
+        if (value == null) {
+            errors.add(fieldName + ": " + ValidationConstants.FIELD_NULL);
+            return;
+        }
+        if (value.doubleValue() <= 0) {
+            errors.add(fieldName + ": " + ValidationConstants.FIELD_MUST_BE_POSITIVE);
+        }
+    }
+
+    /**
      * Validates that an optional numeric value, when present, is greater than
      * zero.
      *

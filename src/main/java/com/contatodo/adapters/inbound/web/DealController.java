@@ -65,7 +65,23 @@ public class DealController {
     }
 
     /**
-     * Retrieves the active deal for a specific product within a company.
+     * Retrieves the active model offers for a specific product within a company.
+     *
+     * @param companyOid Company identifier.
+     * @param productOid Product identifier.
+     * @return List of offers ordered by quantity ascending.
+     */
+    @GetMapping("/offersByProduct")
+    public ResponseEntity<ApiResponse<List<DealResponse>>> getOffersByProduct(
+            @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String productOid) {
+        List<DealResponse> deals = dealService.getOffersByProduct(companyOid, productOid);
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, deals);
+    }
+
+    /**
+     * Retrieves the active deal with the highest quantity for a specific
+     * product within a company.
      *
      * @param companyOid Company identifier.
      * @param productOid Product identifier.
