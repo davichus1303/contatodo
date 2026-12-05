@@ -47,65 +47,30 @@ public final class SaleProduct {
         return new Builder();
     }
 
-    /**
-     * Gets the product identifier.
-     *
-     * @return Product identifier.
-     */
     public String getProductOid() {
         return productOid;
     }
 
-    /**
-     * Gets the product name snapshot taken when the sale was registered.
-     *
-     * @return Product name at the time of the sale.
-     */
     public String getProductName() {
         return productName;
     }
 
-    /**
-     * Gets the sold quantity in base units.
-     *
-     * @return Sold quantity.
-     */
     public Integer getQuantity() {
         return quantity;
     }
 
-    /**
-     * Gets the unit of measure selected by the customer.
-     *
-     * @return Unit of measure identifier.
-     */
     public String getUnitOfMeasureOid() {
         return unitOfMeasureOid;
     }
 
-    /**
-     * Gets the agreed price for this product line.
-     *
-     * @return Partial sale price.
-     */
     public Double getPartialPrice() {
         return partialPrice;
     }
 
-    /**
-     * Gets the real unit cost used when the sale was registered.
-     *
-     * @return Real unit cost, or null for legacy lines without cost details.
-     */
     public Money getUnitRealCost() {
         return unitRealCost;
     }
 
-    /**
-     * Gets the public unit price used when the sale was registered.
-     *
-     * @return Public unit price, or null for legacy lines without cost details.
-     */
     public Money getUnitPublicCost() {
         return unitPublicCost;
     }

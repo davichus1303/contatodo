@@ -26,38 +26,18 @@ public class CreateSaleProductRequest {
         this.quantity = quantity;
     }
 
-    /**
-     * Gets the unit of measure in which this product line is registered.
-     *
-     * @return Unit of measure identifier.
-     */
     public String getUnitOfMeasureOid() {
         return unitOfMeasureOid;
     }
 
-    /**
-     * Sets the unit of measure in which this product line is registered.
-     *
-     * @param unitOfMeasureOid Unit of measure identifier.
-     */
     public void setUnitOfMeasureOid(String unitOfMeasureOid) {
         this.unitOfMeasureOid = unitOfMeasureOid;
     }
 
-    /**
-     * Gets the agreed price for this product line.
-     *
-     * @return Partial sale price.
-     */
     public Double getPartialPrice() {
         return partialPrice;
     }
 
-    /**
-     * Sets the agreed price for this product line.
-     *
-     * @param partialPrice Partial sale price.
-     */
     public void setPartialPrice(Double partialPrice) {
         this.partialPrice = partialPrice;
     }

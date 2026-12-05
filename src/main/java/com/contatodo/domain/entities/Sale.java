@@ -125,20 +125,10 @@ public final class Sale {
         return saleNumber;
     }
 
-    /**
-     * Gets the product lines included in the sale.
-     *
-     * @return Unmodifiable list of product lines.
-     */
     public List<SaleProduct> getProducts() {
         return products;
     }
 
-    /**
-     * Gets the identifier of the user who registered the sale.
-     *
-     * @return Selling user identifier.
-     */
     public String getUserOid() {
         return userOid;
     }
