@@ -80,22 +80,6 @@ public class DealController {
     }
 
     /**
-     * Retrieves the active deal with the highest quantity for a specific
-     * product within a company.
-     *
-     * @param companyOid Company identifier.
-     * @param productOid Product identifier.
-     * @return Matching deal or an empty object.
-     */
-    @GetMapping("/offerByProduct")
-    public ResponseEntity<ApiResponse<Object>> getOfferByProduct(
-            @RequestParam(required = false) String companyOid,
-            @RequestParam(required = false) String productOid) {
-        Object deal = dealService.getOfferByProduct(companyOid, productOid);
-        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, deal);
-    }
-
-    /**
      * Creates a new deal.
      *
      * @param request Create deal request.

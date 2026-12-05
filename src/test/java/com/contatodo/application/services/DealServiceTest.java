@@ -18,13 +18,10 @@ import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -140,29 +137,6 @@ class DealServiceTest {
         assertThrows(InvalidRequestException.class, () -> dealService.updateDeal("deal-1", request));
 
         verify(dealRepository, never()).save(any(Deal.class));
-    }
-
-    @Test
-    void getOfferByProductReturnsTheHighestTier() {
-        when(companyService.resolveReadCompanyOid(COMPANY_OID)).thenReturn(CompanyOid.of(COMPANY_OID));
-        when(dealRepository.findActiveByCompanyAndProduct(CompanyOid.of(COMPANY_OID), "product-1"))
-                .thenReturn(List.of(deal("offer-2", 2d, 18d), deal("offer-5", 5d, 40d)));
-
-        Object response = dealService.getOfferByProduct(COMPANY_OID, "product-1");
-
-        DealResponse offer = assertInstanceOf(DealResponse.class, response);
-        assertEquals("offer-5", offer.getId());
-    }
-
-    @Test
-    void getOfferByProductReturnsAnEmptyMapWhenTheProductHasNoOffers() {
-        when(companyService.resolveReadCompanyOid(COMPANY_OID)).thenReturn(CompanyOid.of(COMPANY_OID));
-        when(dealRepository.findActiveByCompanyAndProduct(CompanyOid.of(COMPANY_OID), "product-1"))
-                .thenReturn(List.of());
-
-        Object response = dealService.getOfferByProduct(COMPANY_OID, "product-1");
-
-        assertTrue(assertInstanceOf(Map.class, response).isEmpty());
     }
 
     private CreateDealRequest createRequest(Double quantity, String unitOfMeasureOid) {

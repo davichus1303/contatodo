@@ -17,8 +17,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
 /**
  * Service containing deal business logic.
@@ -147,26 +145,6 @@ public class DealService {
             cache.put(key, response);
         }
         return response;
-    }
-
-    /**
-     * Retrieves the active, non-deleted deal with the highest quantity for the
-     * given company and product.
-     *
-     * <p>Kept for consumers that only need a single offer. With tiered offers
-     * the highest tier is returned because it carries the best per-product
-     * price.</p>
-     *
-     * @param requestedCompanyOid Company identifier supplied in the request.
-     * @param productOid Product identifier supplied in the request.
-     * @return Deal response or an empty map when not found.
-     */
-    public Object getOfferByProduct(String requestedCompanyOid, String productOid) {
-        return getOffersByProduct(requestedCompanyOid, productOid)
-                .stream()
-                .max(Comparator.comparing(DealResponse::getQuantity, Comparator.nullsLast(Double::compareTo)))
-                .<Object>map(response -> response)
-                .orElseGet(Map::of);
     }
 
     /**
