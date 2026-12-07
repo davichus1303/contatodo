@@ -1,6 +1,7 @@
 package com.contatodo.domain.repositories;
 
 import com.contatodo.domain.entities.Expense;
+import com.contatodo.domain.model.CompanyOid;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -41,4 +42,22 @@ public interface ExpenseRepository {
      * @return List of expenses within the date range.
      */
     List<Expense> findActiveAndNotDeletedByDateRange(LocalDateTime startDate, LocalDateTime endDate);
+
+    /**
+     * Finds all active and non-deleted expenses of a company within a date range.
+     *
+     * <p>The company is explicit so the history summary can scope expenses to
+     * the same company it resolved for the sales, including a root session that
+     * selected a company in the UI.</p>
+     *
+     * @param companyOid Owning company.
+     * @param startDate Start of date range (inclusive).
+     * @param endDate End of date range (inclusive).
+     * @return List of expenses within the date range.
+     */
+    List<Expense> findActiveAndNotDeletedByCompanyAndDateRange(
+            CompanyOid companyOid,
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    );
 }

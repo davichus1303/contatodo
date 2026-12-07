@@ -2,17 +2,20 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
+import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
+import com.contatodo.domain.entities.Expense;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
@@ -30,6 +33,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,6 +55,9 @@ class SaleServiceTest {
 
     @Mock
     private SaleRepository saleRepository;
+
+    @Mock
+    private ExpenseRepository expenseRepository;
 
     @Mock
     private ProductRepository productRepository;
@@ -81,7 +88,7 @@ class SaleServiceTest {
     void setUp() {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
         saleService = new SaleService(
-                saleRepository, productRepository, userRepository,
+                saleRepository, expenseRepository, productRepository, userRepository,
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
                 new PackConversionService(), saleMapper,
                 authenticatedUserProvider, companyService
@@ -553,5 +560,97 @@ class SaleServiceTest {
         assertTrue(exception.getDetails().contains("Unit of measure not found: uom-missing"));
         verify(productRepository, never()).save(any());
         verify(saleRepository, never()).save(any());
+    }
+
+    private Sale saleWithTotals(Double totalCost, Double totalSalePrice) {
+        return Sale.builder()
+                .products(List.of(storedLine("product-1", "uom-1")))
+                .byUserOid("user-1")
+                .totalCost(totalCost)
+                .totalSalePrice(totalSalePrice)
+                .build();
+    }
+
+    private Expense expense(double amount) {
+        return Expense.builder()
+                .id("expense-1")
+                .name("Papeleria")
+                .byUserOid("user-1")
+                .expenseDate(LocalDateTime.now())
+                .amount(amount)
+                .build();
+    }
+
+    @Test
+    void getHistorySummaryComputesTotalsGrossAndNetProfitForTheSameCompanyAndRange() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        LocalDate startDate = LocalDate.of(2026, 9, 1);
+        LocalDate endDate = LocalDate.of(2026, 9, 30);
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any())).thenReturn(List.of(
+                saleWithTotals(8.0, 20.0),
+                saleWithTotals(6.0, 12.0)
+        ));
+        when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
+                .thenReturn(List.of(expense(5.0), expense(10.0)));
+
+        SaleHistorySummaryResponse summary = saleService.getHistorySummary(
+                "param-company", startDate, endDate
+        );
+
+        assertEquals(2L, summary.getTotalSales());
+        assertEquals(32.0, summary.getTotalRevenue());
+        assertEquals(14.0, summary.getTotalCost());
+        assertEquals(18.0, summary.getGrossProfit());
+        assertEquals(15.0, summary.getTotalExpenses());
+        assertEquals(3.0, summary.getNetProfit());
+
+        verify(companyService).resolveReadCompanyOid("param-company");
+        verify(saleRepository).findBySaleDateBetween(
+                eq(companyOid),
+                eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
+                eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59))
+        );
+        verify(expenseRepository).findActiveAndNotDeletedByCompanyAndDateRange(
+                eq(companyOid),
+                eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
+                eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59))
+        );
+    }
+
+    @Test
+    void getHistorySummaryReturnsZeroesWhenThereAreNoSalesNorExpenses() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any())).thenReturn(List.of());
+        when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
+                .thenReturn(List.of());
+
+        SaleHistorySummaryResponse summary = saleService.getHistorySummary(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)
+        );
+
+        assertEquals(0L, summary.getTotalSales());
+        assertEquals(0.0, summary.getTotalRevenue());
+        assertEquals(0.0, summary.getTotalCost());
+        assertEquals(0.0, summary.getGrossProfit());
+        assertEquals(0.0, summary.getTotalExpenses());
+        assertEquals(0.0, summary.getNetProfit());
+    }
+
+    @Test
+    void getHistorySummaryPropagatesAnUnresolvableCompany() {
+        when(companyService.resolveReadCompanyOid(any())).thenThrow(
+                new ResourceNotFoundException(AuthConstants.COMPANY_CONTEXT_REQUIRED)
+        );
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> saleService.getHistorySummary(null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))
+        );
+
+        assertEquals(AuthConstants.COMPANY_CONTEXT_REQUIRED, exception.getMessage());
+        verify(saleRepository, never()).findBySaleDateBetween(any(), any(), any());
+        verify(expenseRepository, never()).findActiveAndNotDeletedByCompanyAndDateRange(any(), any(), any());
     }
 }

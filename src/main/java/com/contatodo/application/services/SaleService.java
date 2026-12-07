@@ -2,11 +2,13 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
+import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
+import com.contatodo.domain.entities.Expense;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
 import com.contatodo.domain.entities.SaleProduct;
@@ -14,13 +16,15 @@ import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
+import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
-import com.contatodo.shared.utils.DateUtils;import org.springframework.stereotype.Service;
+import com.contatodo.shared.utils.DateUtils;
+import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,6 +45,7 @@ import java.util.stream.Collectors;
 public class SaleService {
 
     private final SaleRepository saleRepository;
+    private final ExpenseRepository expenseRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final SaleValidator saleValidator;
@@ -55,6 +60,7 @@ public class SaleService {
      * Creates a sale service.
      *
      * @param saleRepository Sale repository port.
+     * @param expenseRepository Expense repository port used by the history summary.
      * @param productRepository Product repository port.
      * @param userRepository User repository port.
      * @param saleValidator Sale validator.
@@ -67,6 +73,7 @@ public class SaleService {
      */
     public SaleService(
             SaleRepository saleRepository,
+            ExpenseRepository expenseRepository,
             ProductRepository productRepository,
             UserRepository userRepository,
             SaleValidator saleValidator,
@@ -78,6 +85,7 @@ public class SaleService {
             CompanyService companyService
     ) {
         this.saleRepository = saleRepository;
+        this.expenseRepository = expenseRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.saleValidator = saleValidator;
@@ -166,6 +174,71 @@ public class SaleService {
 
         List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime);
         return toResponses(companyOid, sales);
+    }
+
+    /**
+     * Computes the aggregated metrics of the sales history summary.
+     *
+     * <p>The same company and date range used by the history are applied to the
+     * sales and the expenses, so the summary always matches the listed sales.
+     * Gross profit is the revenue minus the real cost of the products sold and
+     * net profit is the gross profit minus the expenses of the range.</p>
+     *
+     * @param requestedCompanyOid Company identifier from the request, used when the session has none.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @return Summary with the totals, gross profit and net profit.
+     */
+    public SaleHistorySummaryResponse getHistorySummary(
+            String requestedCompanyOid,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
+        LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
+
+        List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime);
+        List<Expense> expenses = expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(
+                companyOid,
+                startDateTime,
+                endDateTime
+        );
+
+        Money totalRevenue = sumSales(sales, Sale::getTotalSalePrice);
+        Money totalCost = sumSales(sales, Sale::getTotalCost);
+        Money totalExpenses = expenses.stream()
+                .map(expense -> Money.of(valueOrZero(expense.getAmount())))
+                .reduce(Money.zero(), Money::add);
+
+        Money grossProfit = Money.of(totalRevenue.toDouble() - totalCost.toDouble());
+        Money netProfit = Money.of(grossProfit.toDouble() - totalExpenses.toDouble());
+
+        return new SaleHistorySummaryResponse(
+                (long) sales.size(),
+                totalRevenue.toDouble(),
+                totalCost.toDouble(),
+                grossProfit.toDouble(),
+                totalExpenses.toDouble(),
+                netProfit.toDouble()
+        );
+    }
+
+    /**
+     * Sums a monetary field across the given sales.
+     *
+     * @param sales Sales to sum.
+     * @param field Field to read from each sale.
+     * @return Summed amount.
+     */
+    private Money sumSales(List<Sale> sales, Function<Sale, Double> field) {
+        return sales.stream()
+                .map(sale -> Money.of(valueOrZero(field.apply(sale))))
+                .reduce(Money.zero(), Money::add);
+    }
+
+    private double valueOrZero(Double value) {
+        return Objects.requireNonNullElse(value, 0.0);
     }
 
     private List<SaleResponse> toResponses(CompanyOid companyOid, List<Sale> sales) {
