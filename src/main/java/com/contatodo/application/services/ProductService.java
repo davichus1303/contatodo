@@ -15,12 +15,15 @@ import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.ProductConstants;
+import com.contatodo.shared.constants.ResponseConstants;
+import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -89,6 +92,7 @@ public class ProductService {
         String nextCode = generateNextCode();
         CompanyOid companyOid = companyService.resolveCompanyOid(request.getCompanyOid());
         unitOfMeasureValidator.validateExist(companyOid, request.getUnitOfMeasures());
+        validateBarcodeAvailable(companyOid, request.getBarcode(), null);
         Product product = productMapper.toEntity(request, nextCode, userOid, companyOid);
 
         Product savedProduct = productRepository.save(product);
@@ -109,6 +113,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
 
         unitOfMeasureValidator.validateExist(product.getCompanyOid(), request.getUnitOfMeasures());
+        validateBarcodeAvailable(product.getCompanyOid(), request.getBarcode(), product.getId());
 
         Product updatedProduct = productRepository.save(
                 productMapper.applyUpdate(product, request, authenticatedUserProvider.getCurrentUserOid())
@@ -137,6 +142,24 @@ public class ProductService {
         Product product = productRepository.findByCode(companyOid, code)
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
         return productMapper.toResponse(product);
+    }
+
+    /**
+     * Retrieves a product by barcode.
+     *
+     * @param requestedCompanyOid Company requested by the caller, may be null.
+     * @param barcode Manufacturer barcode.
+     * @return Product response.
+     */
+    public ProductResponse getProductByBarcode(String requestedCompanyOid, String barcode) {
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        String normalizedBarcode = normalizeBarcode(barcode);
+        Optional<Product> product = normalizedBarcode == null
+                ? Optional.empty()
+                : productRepository.findByBarcode(companyOid, normalizedBarcode);
+        return product
+                .map(productMapper::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
     }
 
     /**
@@ -206,8 +229,43 @@ public class ProductService {
                 .orElse("1");
     }
 
-    
+    /**
+     * Ensures the barcode is not already used by another product of the company.
+     *
+     * <p>Absent or blank barcodes are allowed and never collide. During an
+     * update the current product may keep its own barcode.</p>
+     *
+     * @param companyOid Owning company.
+     * @param barcode Barcode supplied in the request.
+     * @param currentProductId Identifier of the product being updated, null on creation.
+     */
+    private void validateBarcodeAvailable(CompanyOid companyOid, String barcode, String currentProductId) {
+        String normalizedBarcode = normalizeBarcode(barcode);
+        if (normalizedBarcode == null) {
+            return;
+        }
+        boolean usedByAnotherProduct = productRepository.findByBarcode(companyOid, normalizedBarcode)
+                .filter(product -> currentProductId == null || !currentProductId.equals(product.getId()))
+                .isPresent();
+        if (usedByAnotherProduct) {
+            throw new InvalidRequestException(
+                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                    List.of(ProductConstants.PRODUCT_BARCODE_ALREADY_EXISTS)
+            );
+        }
+    }
 
-    
-
+    /**
+     * Trims the barcode and collapses blank values to null.
+     *
+     * @param barcode Raw barcode value.
+     * @return Normalized barcode, or null when absent.
+     */
+    private String normalizeBarcode(String barcode) {
+        if (barcode == null) {
+            return null;
+        }
+        String trimmed = barcode.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
 }

@@ -28,21 +28,23 @@ public interface DealMongoRepository extends MongoRepository<DealDocument, Strin
     List<DealDocument> findByCompanyOidAndIsActiveTrueAndIsDeleteFalse(String companyOid);
 
     /**
-     * Finds the active, non-deleted deal for a company and product.
+     * Finds the active, non-deleted deals for a company and product.
      *
      * @param companyOid Company identifier.
      * @param productOid Product identifier.
-     * @return Optional matching deal document.
+     * @return List of matching deal documents.
      */
-    Optional<DealDocument> findByCompanyOidAndProductOidAndIsActiveTrueAndIsDeleteFalse(
+    List<DealDocument> findByCompanyOidAndProductOidAndIsActiveTrueAndIsDeleteFalse(
             String companyOid, String productOid);
 
     /**
-     * Finds any non-deleted deal for a company and product.
+     * Finds the non-deleted deal for a company, product and quantity.
      *
      * @param companyOid Company identifier.
      * @param productOid Product identifier.
+     * @param quantity Deal quantity.
      * @return Optional matching deal document.
      */
-    Optional<DealDocument> findByCompanyOidAndProductOidAndIsDeleteFalse(String companyOid, String productOid);
+    Optional<DealDocument> findByCompanyOidAndProductOidAndQuantityAndIsDeleteFalse(
+            String companyOid, String productOid, Double quantity);
 }

@@ -1,6 +1,7 @@
 package com.contatodo.adapters.outbound.persistence.document;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
@@ -8,8 +9,17 @@ import java.util.List;
 
 /**
  * MongoDB document for products.
+ *
+ * <p>The barcode is unique inside a company. Products without a barcode are
+ * excluded from the partial index so several of them can coexist.</p>
  */
 @Document(collection = "products")
+@CompoundIndex(
+        name = "company_barcode_unique",
+        def = "{'companyOid': 1, 'barcode': 1}",
+        unique = true,
+        partialFilter = "{ \"barcode\": { \"$type\": \"string\" } }"
+)
 public class ProductDocument {
 
     @Id

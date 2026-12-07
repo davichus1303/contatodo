@@ -15,8 +15,10 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Adapter implementing the product repository port.
@@ -85,6 +87,27 @@ public class ProductRepositoryAdapter implements ProductRepository {
     }
 
     /**
+     * Retrieves the non-deleted products whose identifiers belong to the given company.
+     *
+     * <p>The lookup is company-scoped, so only products owned by {@code companyOid}
+     * are returned. When {@code ids} is {@code null} or empty, no query is executed
+     * and an empty list is returned.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param ids Product identifiers to resolve.
+     * @return Matching products, or an empty list when no ids were provided.
+     */
+    @Override
+    public List<Product> findByIds(CompanyOid companyOid, Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        Query query = companyQuery(companyOid);
+        query.addCriteria(Criteria.where("_id").in(ids));
+        return toEntityList(query);
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
@@ -107,9 +130,35 @@ public class ProductRepositoryAdapter implements ProductRepository {
      * {@inheritDoc}
      */
     @Override
-    public List<Product> findByName(CompanyOid companyOid, String name) {
+    public Optional<Product> findByBarcode(CompanyOid companyOid, String barcode) {
         Query query = companyQuery(companyOid);
-        query.addCriteria(Criteria.where("name").is(name));
+        query.addCriteria(Criteria.where("barcode").is(barcode));
+        ProductDocument document = mongoTemplate.findOne(query, ProductDocument.class);
+        return document != null ? Optional.of(persistenceMapper.toEntity(document)) : Optional.empty();
+    }
+
+    /**
+     * Searches non-deleted products by name within a company.
+     *
+     * <p>The search trims the input, rejects blank terms with an empty result, and
+     * performs a case-insensitive substring match. Results are company-scoped and
+     * ordered alphabetically by product name.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param name Name fragment to search for.
+     * @return Matching products ordered by name ascending, or an empty list when the
+     *         search term is blank.
+     */
+    @Override
+    public List<Product> findByName(CompanyOid companyOid, String name) {
+        String normalizedName = name != null ? name.trim() : "";
+        if (normalizedName.isEmpty()) {
+            return List.of();
+        }
+
+        Query query = companyQuery(companyOid);
+        query.addCriteria(Criteria.where("name").regex(Pattern.quote(normalizedName), "i"));
+        query.with(Sort.by(Sort.Direction.ASC, "name"));
         return toEntityList(query);
     }
 

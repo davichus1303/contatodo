@@ -1,96 +1,32 @@
 package com.contatodo.application.dto.request;
 
+import java.util.List;
+
 /**
  * Request DTO for creating a sale.
  */
 public class CreateSaleRequest {
 
-    private String productOid;
-    private Integer quantity;
-    private String unitOfMeasureOid;
-    private Boolean isPack;
-    private Integer packSize;
-    private Double totalSalePrice;
+    private List<CreateSaleProductRequest> products;
     private String notes;
-
     private String companyOid;
 
-    public String getProductOid() {
-        return productOid;
-    }
-
-    public void setProductOid(String productOid) {
-        this.productOid = productOid;
-    }
-
-    public Integer getQuantity() {
-        return quantity;
-    }
-
-    public void setQuantity(Integer quantity) {
-        this.quantity = quantity;
+    /**
+     * Gets the product lines included in the sale.
+     *
+     * @return Product lines.
+     */
+    public List<CreateSaleProductRequest> getProducts() {
+        return products;
     }
 
     /**
-     * Gets the unit of measure in which the sale is registered.
+     * Sets the product lines included in the sale.
      *
-     * @return Unit of measure identifier.
+     * @param products Product lines.
      */
-    public String getUnitOfMeasureOid() {
-        return unitOfMeasureOid;
-    }
-
-    /**
-     * Sets the unit of measure in which the sale is registered.
-     *
-     * @param unitOfMeasureOid Unit of measure identifier.
-     */
-    public void setUnitOfMeasureOid(String unitOfMeasureOid) {
-        this.unitOfMeasureOid = unitOfMeasureOid;
-    }
-
-    /**
-     * Gets whether the selected unit of measure represents a pack.
-     *
-     * @return Pack flag, or null when omitted.
-     */
-    public Boolean getIsPack() {
-        return isPack;
-    }
-
-    /**
-     * Sets whether the selected unit of measure represents a pack.
-     *
-     * @param isPack Pack flag.
-     */
-    public void setIsPack(Boolean isPack) {
-        this.isPack = isPack;
-    }
-
-    /**
-     * Gets the number of base units contained in one sold pack.
-     *
-     * @return Pack size, or null when the product pack size must be used.
-     */
-    public Integer getPackSize() {
-        return packSize;
-    }
-
-    /**
-     * Sets the number of base units contained in one sold pack.
-     *
-     * @param packSize Pack size.
-     */
-    public void setPackSize(Integer packSize) {
-        this.packSize = packSize;
-    }
-
-    public Double getTotalSalePrice() {
-        return totalSalePrice;
-    }
-
-    public void setTotalSalePrice(Double totalSalePrice) {
-        this.totalSalePrice = totalSalePrice;
+    public void setProducts(List<CreateSaleProductRequest> products) {
+        this.products = products;
     }
 
     public String getNotes() {

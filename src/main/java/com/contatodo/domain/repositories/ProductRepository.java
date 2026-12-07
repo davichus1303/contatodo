@@ -3,6 +3,7 @@ package com.contatodo.domain.repositories;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.model.CompanyOid;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,6 +42,18 @@ public interface ProductRepository {
     Optional<Product> findByIdAndCompany(CompanyOid companyOid, String id);
 
     /**
+     * Finds the products matching the given identifiers inside a company.
+     *
+     * <p>The company filter is always applied, so a sale can only load
+     * products that belong to the same company as the sale.</p>
+     *
+     * @param companyOid Owning company, {@code null} keeps products without a company.
+     * @param ids Product identifiers.
+     * @return Products found inside the company.
+     */
+    List<Product> findByIds(CompanyOid companyOid, Collection<String> ids);
+
+    /**
      * Finds all products for the given company.
      *
      * @param companyOid Owning company, {@code null} keeps products without a company.
@@ -56,6 +69,15 @@ public interface ProductRepository {
      * @return Optional product.
      */
     Optional<Product> findByCode(CompanyOid companyOid, String code);
+
+    /**
+     * Finds a product by barcode for the given company.
+     *
+     * @param companyOid Owning company, {@code null} keeps products without a company.
+     * @param barcode Manufacturer barcode.
+     * @return Optional product.
+     */
+    Optional<Product> findByBarcode(CompanyOid companyOid, String barcode);
 
     /**
      * Finds products by name for the given company.

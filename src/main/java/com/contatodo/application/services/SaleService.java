@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
@@ -8,6 +9,7 @@ import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
@@ -16,15 +18,14 @@ import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
-import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.SaleConstants;
-import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
-import com.contatodo.shared.utils.DateUtils;
-import org.springframework.stereotype.Service;
+import com.contatodo.shared.utils.DateUtils;import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -92,20 +93,20 @@ public class SaleService {
      * Creates a new sale.
      *
      * <p>The sale belongs to the company of the session; only a session without
-     * a company falls back to the identifier supplied in the request. The
-     * product is then resolved inside that same company, so a sale can never
+     * a company falls back to the identifier supplied in the request. Every
+     * product line is resolved inside that same company, so a sale can never
      * decrement the stock of a product owned by another company nor mix a
      * product of one company with a sale recorded under another. When neither
      * source provides a company the sale is rejected, keeping the sales page
      * and this write scoped identically.</p>
      *
-     * <p>When the sale is registered in a pack unit, the stored quantity is the
+     * <p>When a line is registered in a pack unit, the stored quantity is the
      * quantity multiplied by the pack size, matching the base units removed
      * from stock.</p>
      *
      * @param request Create sale request.
      * @return Created sale response.
-     * @throws ResourceNotFoundException when no company can be resolved, the product is missing from it or the user does not exist.
+     * @throws ResourceNotFoundException when no company can be resolved, a product is missing from it or the user does not exist.
      */
     public SaleResponse createSale(CreateSaleRequest request) {
         saleValidator.validateCreateRequest(request);
@@ -115,49 +116,18 @@ public class SaleService {
                 .orElseThrow(() -> new ResourceNotFoundException(SaleConstants.USER_NOT_FOUND));
 
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
-
-        Product product = productRepository.findByIdAndCompany(companyOid, request.getProductOid())
-                .orElseThrow(() -> new ResourceNotFoundException(SaleConstants.PRODUCT_NOT_FOUND));
-
-        UnitOfMeasure unitOfMeasure = unitOfMeasureValidator.requireActive(companyOid, request.getUnitOfMeasureOid());
-        if (request.getIsPack() != null && !Objects.equals(request.getIsPack(), unitOfMeasure.isPack())) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(SaleConstants.SALE_IS_PACK_MISMATCH)
-            );
-        }
-
-        Integer packSize = request.getPackSize() != null ? request.getPackSize() : product.getPackSize();
-        int baseQuantity = packConversionService.toBaseUnits(
-                request.getQuantity(),
-                unitOfMeasure.isPack(),
-                packSize,
-                SaleConstants.SALE_PACK_SIZE_REQUIRED
-        );
-
-        String productName = product.getName();
-        Product updatedProduct = product.decreaseStock(baseQuantity);
-
-        Money unitRealCost = Money.of(product.getUnitRealCost() != null ? product.getUnitRealCost() : product.getRealCost());
-        Money unitPublicCost = Money.of(product.getUnitPublicCost() != null ? product.getUnitPublicCost() : product.getRealCost());
+        PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts());
 
         Long saleNumber = generateDailySaleNumber(companyOid);
-
         Sale sale = Sale.place(
                 saleNumber,
-                request.getProductOid(),
-                productName,
+                preparedSale.products(),
                 user.getId(),
-                baseQuantity,
-                request.getUnitOfMeasureOid(),
-                request.getTotalSalePrice(),
-                unitRealCost,
-                unitPublicCost,
                 request.getNotes(),
                 companyOid
         );
 
-        productRepository.save(updatedProduct);
+        preparedSale.updatedProducts().forEach(productRepository::save);
         Sale savedSale = saleRepository.save(sale);
         return saleMapper.toResponse(savedSale);
     }
@@ -175,7 +145,7 @@ public class SaleService {
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDate today = LocalDate.now();
         List<Sale> sales = saleRepository.findBySaleDate(companyOid, today);
-        return saleMapper.toResponseListWithUnitOfMeasureDetails(sales, loadUnitsOfMeasure(companyOid, sales));
+        return toResponses(companyOid, sales);
     }
 
     /**
@@ -195,14 +165,88 @@ public class SaleService {
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
 
         List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime);
-        return saleMapper.toResponseListWithUnitOfMeasureDetails(sales, loadUnitsOfMeasure(companyOid, sales));
+        return toResponses(companyOid, sales);
+    }
+
+    private List<SaleResponse> toResponses(CompanyOid companyOid, List<Sale> sales) {
+        return saleMapper.toResponseListWithDetails(
+                sales,
+                loadUnitsOfMeasure(companyOid, sales),
+                loadProducts(companyOid, sales)
+        );
+    }
+
+    /**
+     * Resolves, converts and decreases the stock of every requested product.
+     *
+     * <p>Repeated product identifiers accumulate their quantities in the same
+     * product instance before it is persisted, so a single sale cannot read a
+     * stale stock value for the same product.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param requestedProducts Product lines supplied in the request.
+     * @return Sale product lines ready to be attached to the sale and the products with decreased stock.
+     */
+    private PreparedSale prepareProducts(
+            CompanyOid companyOid,
+            List<CreateSaleProductRequest> requestedProducts
+    ) {
+        Map<String, Product> productsByOid = new LinkedHashMap<>();
+        Map<String, UnitOfMeasure> unitsByOid = new LinkedHashMap<>();
+        List<SaleProduct> products = new ArrayList<>();
+
+        for (CreateSaleProductRequest request : requestedProducts) {
+            Product product = productsByOid.computeIfAbsent(
+                    request.getProductOid(),
+                    oid -> requireProduct(companyOid, oid)
+            );
+            UnitOfMeasure unitOfMeasure = unitsByOid.computeIfAbsent(
+                    request.getUnitOfMeasureOid(),
+                    oid -> unitOfMeasureValidator.requireActive(companyOid, oid)
+            );
+            int baseQuantity = packConversionService.toBaseUnits(
+                    request.getQuantity(),
+                    unitOfMeasure.isPack(),
+                    product.getPackSize(),
+                    SaleConstants.SALE_PACK_SIZE_REQUIRED
+            );
+            Product updatedProduct = product.decreaseStock(baseQuantity);
+            productsByOid.put(request.getProductOid(), updatedProduct);
+
+            products.add(buildSaleProduct(product, baseQuantity, request));
+        }
+
+        return new PreparedSale(products, List.copyOf(productsByOid.values()));
+    }
+
+    private Product requireProduct(CompanyOid companyOid, String productOid) {
+        return productRepository.findByIdAndCompany(companyOid, productOid)
+                .orElseThrow(() -> new ResourceNotFoundException(SaleConstants.PRODUCT_NOT_FOUND));
+    }
+
+    private SaleProduct buildSaleProduct(Product product, int baseQuantity, CreateSaleProductRequest request) {
+        Money unitRealCost = Money.of(product.getUnitRealCost() != null
+                ? product.getUnitRealCost()
+                : product.getRealCost());
+        Money unitPublicCost = Money.of(product.getUnitPublicCost() != null
+                ? product.getUnitPublicCost()
+                : product.getRealCost());
+        return SaleProduct.builder()
+                .productOid(request.getProductOid())
+                .productName(product.getName())
+                .quantity(baseQuantity)
+                .unitOfMeasureOid(request.getUnitOfMeasureOid())
+                .partialPrice(request.getPartialPrice())
+                .unitRealCost(unitRealCost)
+                .unitPublicCost(unitPublicCost)
+                .build();
     }
 
     /**
      * Loads the active units of measure referenced by the given sales.
      *
      * <p>Only the units of the resolved company are considered, so the join
-     * behaves like an inner join: a sale whose unit is missing, inactive or
+     * behaves like an inner join: a line whose unit is missing, inactive or
      * owned by another company keeps a {@code null} name and abbreviation.</p>
      *
      * @param companyOid Owning company identifier.
@@ -211,7 +255,8 @@ public class SaleService {
      */
     private Map<String, UnitOfMeasure> loadUnitsOfMeasure(CompanyOid companyOid, List<Sale> sales) {
         Set<String> referencedOids = sales.stream()
-                .map(Sale::getUnitOfMeasureOid)
+                .flatMap(sale -> sale.getProducts().stream())
+                .map(SaleProduct::getUnitOfMeasureOid)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (referencedOids.isEmpty()) {
@@ -220,6 +265,26 @@ public class SaleService {
         return unitOfMeasureRepository.findActiveByCompany(companyOid).stream()
                 .filter(unit -> referencedOids.contains(unit.getId()))
                 .collect(Collectors.toMap(UnitOfMeasure::getId, Function.identity(), (first, second) -> first));
+    }
+
+    /**
+     * Loads the products associated with the given sales.
+     *
+     * @param companyOid Owning company identifier.
+     * @param sales Sales whose products must be resolved.
+     * @return Referenced products keyed by identifier.
+     */
+    private Map<String, Product> loadProducts(CompanyOid companyOid, List<Sale> sales) {
+        Set<String> referencedOids = sales.stream()
+                .flatMap(sale -> sale.getProducts().stream())
+                .map(SaleProduct::getProductOid)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (referencedOids.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findByIds(companyOid, referencedOids).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (first, second) -> first));
     }
 
     /**
@@ -239,7 +304,6 @@ public class SaleService {
         return highestSaleNumber.map(number -> number + 1).orElse(1L);
     }
 
-    
-
-    
+    private record PreparedSale(List<SaleProduct> products, List<Product> updatedProducts) {
+    }
 }

@@ -36,22 +36,23 @@ public interface DealRepository {
     List<Deal> findActiveNotDeletedByCompany(CompanyOid companyOid);
 
     /**
-     * Finds the active, non-deleted deal for the given company and product.
+     * Finds the active, non-deleted deals for the given company and product.
      *
      * @param companyOid Owning company.
      * @param productOid Product identifier.
-     * @return Optional matching deal.
+     * @return List of matching deals.
      */
-    Optional<Deal> findActiveByCompanyAndProduct(CompanyOid companyOid, String productOid);
+    List<Deal> findActiveByCompanyAndProduct(CompanyOid companyOid, String productOid);
 
     /**
-     * Finds any non-deleted deal for the given company and product.
+     * Finds the non-deleted deal for the given company, product and quantity.
      *
      * @param companyOid Owning company.
      * @param productOid Product identifier.
+     * @param quantity Deal quantity.
      * @return Optional matching deal.
      */
-    Optional<Deal> findNotDeletedByCompanyAndProduct(CompanyOid companyOid, String productOid);
+    Optional<Deal> findNotDeletedByCompanyAndProductAndQuantity(CompanyOid companyOid, String productOid, Double quantity);
 
     /**
      * Finds a deal by its identifier.

@@ -55,16 +55,19 @@ public class DealRepositoryAdapter implements DealRepository {
     }
 
     @Override
-    public Optional<Deal> findActiveByCompanyAndProduct(CompanyOid companyOid, String productOid) {
-        return dealMongoRepository
-                .findByCompanyOidAndProductOidAndIsActiveTrueAndIsDeleteFalse(companyOid.value(), productOid)
-                .map(persistenceMapper::toEntity);
+    public List<Deal> findActiveByCompanyAndProduct(CompanyOid companyOid, String productOid) {
+        return persistenceMapper.toEntityList(
+                dealMongoRepository
+                        .findByCompanyOidAndProductOidAndIsActiveTrueAndIsDeleteFalse(companyOid.value(), productOid)
+        );
     }
 
     @Override
-    public Optional<Deal> findNotDeletedByCompanyAndProduct(CompanyOid companyOid, String productOid) {
+    public Optional<Deal> findNotDeletedByCompanyAndProductAndQuantity(
+            CompanyOid companyOid, String productOid, Double quantity) {
         return dealMongoRepository
-                .findByCompanyOidAndProductOidAndIsDeleteFalse(companyOid.value(), productOid)
+                .findByCompanyOidAndProductOidAndQuantityAndIsDeleteFalse(
+                        companyOid.value(), productOid, quantity)
                 .map(persistenceMapper::toEntity);
     }
 
