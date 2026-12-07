@@ -4,6 +4,7 @@ import com.contatodo.adapters.outbound.persistence.document.ExpenseDocument;
 import com.contatodo.adapters.outbound.persistence.mapper.ExpensePersistenceMapper;
 import com.contatodo.adapters.outbound.persistence.repository.ExpenseMongoRepository;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import com.contatodo.domain.entities.Expense;
@@ -91,6 +92,26 @@ public class ExpenseRepositoryAdapter implements ExpenseRepository {
     @Override
     public List<Expense> findActiveAndNotDeletedByDateRange(LocalDateTime startDate, LocalDateTime endDate) {
         Query query = buildBaseQuery();
+        query.addCriteria(Criteria.where("isActive").is(true)
+                .and("isDeleted").is(false)
+                .and("expenseDate").gte(startDate).lte(endDate));
+        return mongoTemplate.find(query, ExpenseDocument.class).stream()
+                .map(persistenceMapper::toEntity)
+                .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Expense> findActiveAndNotDeletedByCompanyAndDateRange(
+            CompanyOid companyOid,
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    ) {
+        Query query = Query.query(
+                Criteria.where("companyOid").is(companyOid != null ? companyOid.value() : null)
+        );
         query.addCriteria(Criteria.where("isActive").is(true)
                 .and("isDeleted").is(false)
                 .and("expenseDate").gte(startDate).lte(endDate));

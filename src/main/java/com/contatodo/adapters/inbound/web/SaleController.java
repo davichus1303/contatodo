@@ -1,6 +1,7 @@
 package com.contatodo.adapters.inbound.web;
 
 import com.contatodo.application.dto.request.CreateSaleRequest;
+import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.services.SaleService;
 import com.contatodo.shared.constants.ResponseConstants;
@@ -82,5 +83,26 @@ public class SaleController {
             @RequestParam LocalDate endDate) {
         List<SaleResponse> sales = saleService.getSalesByDateRange(companyOid, startDate, endDate);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, sales);
+    }
+
+    /**
+     * Retrieves the aggregated summary of the sales history.
+     *
+     * <p>Uses the same company and date range as the history list and includes
+     * the expenses of the range. Gross profit and net profit are calculated by
+     * the backend.</p>
+     *
+     * @param companyOid Owning company, used when the session has no company claim.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @return Summary with the totals, gross profit and net profit.
+     */
+    @GetMapping("/history-summary")
+    public ResponseEntity<ApiResponse<SaleHistorySummaryResponse>> getHistorySummary(
+            @RequestParam(required = false) String companyOid,
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate) {
+        SaleHistorySummaryResponse summary = saleService.getHistorySummary(companyOid, startDate, endDate);
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, summary);
     }
 }
