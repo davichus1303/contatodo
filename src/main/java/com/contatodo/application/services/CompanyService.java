@@ -202,8 +202,8 @@ public class CompanyService {
     /**
      * Resolves the owning company of a read query from the requested value.
      *
-     * <p>The company of the session always wins. Only when the token carries
-     * none is the company identifier supplied in the request used. A read has
+     * <p>The company identifier supplied in the request wins. Only when the
+     * request carries none is the company of the session/token used. A read has
      * no separate bucket to fall back to, so a missing, blank or invalid value
      * is rejected.</p>
      *
@@ -212,12 +212,12 @@ public class CompanyService {
      * @throws ResourceNotFoundException when no company can be resolved.
      */
     public CompanyOid resolveReadCompanyOid(String requestedCompanyOid) {
+        if (requestedCompanyOid != null && !requestedCompanyOid.isBlank()) {
+            return CompanyOid.of(companyOidValidator.validate(requestedCompanyOid));
+        }
         Optional<CompanyOid> sessionCompany = companyContextProvider.currentCompanyOid();
         if (sessionCompany.isPresent()) {
             return sessionCompany.get();
-        }
-        if (requestedCompanyOid != null && !requestedCompanyOid.isBlank()) {
-            return CompanyOid.of(companyOidValidator.validate(requestedCompanyOid));
         }
         throw new ResourceNotFoundException(AuthConstants.COMPANY_CONTEXT_REQUIRED);
     }
