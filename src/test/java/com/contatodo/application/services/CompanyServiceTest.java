@@ -443,23 +443,33 @@ class CompanyServiceTest {
     }
 
     @Test
-    void resolveReadCompanyOidUsesTheCompanyFromTheTokenWhenPresent() {
-        when(companyContextProvider.currentCompanyOid()).thenReturn(Optional.of(CompanyOid.of("claim-company")));
-
-        CompanyOid resolved = companyService.resolveReadCompanyOid("param-company");
-
-        assertEquals(CompanyOid.of("claim-company"), resolved);
-        verify(companyRepository, never()).findById(any());
-    }
-
-    @Test
-    void resolveReadCompanyOidUsesTheRequestedCompanyWhenTheTokenHasNone() {
-        when(companyContextProvider.currentCompanyOid()).thenReturn(Optional.empty());
+    void resolveReadCompanyOidUsesTheRequestedCompanyWhenPresent() {
         when(companyRepository.findById("param-company")).thenReturn(Optional.of(usableCompany("param-company")));
 
         CompanyOid resolved = companyService.resolveReadCompanyOid("param-company");
 
         assertEquals(CompanyOid.of("param-company"), resolved);
+        verify(companyContextProvider, never()).currentCompanyOid();
+    }
+
+    @Test
+    void resolveReadCompanyOidUsesTheRequestedCompanyWhenTheTokenHasNone() {
+        when(companyRepository.findById("param-company")).thenReturn(Optional.of(usableCompany("param-company")));
+
+        CompanyOid resolved = companyService.resolveReadCompanyOid("param-company");
+
+        assertEquals(CompanyOid.of("param-company"), resolved);
+        verify(companyContextProvider, never()).currentCompanyOid();
+    }
+
+    @Test
+    void resolveReadCompanyOidFallsBackToTokenWhenRequestedCompanyIsMissing() {
+        when(companyContextProvider.currentCompanyOid()).thenReturn(Optional.of(CompanyOid.of("claim-company")));
+
+        CompanyOid resolved = companyService.resolveReadCompanyOid(null);
+
+        assertEquals(CompanyOid.of("claim-company"), resolved);
+        verify(companyRepository, never()).findById(any());
     }
 
     @Test
@@ -475,8 +485,7 @@ class CompanyServiceTest {
     }
 
     @Test
-    void resolveReadCompanyOidRejectsAnInactiveRequestedCompanyWhenTheTokenHasNone() {
-        when(companyContextProvider.currentCompanyOid()).thenReturn(Optional.empty());
+    void resolveReadCompanyOidRejectsAnInactiveRequestedCompany() {
         when(companyRepository.findById("inactive-company")).thenReturn(
                 Optional.of(inactiveCompany("inactive-company"))
         );
@@ -485,6 +494,7 @@ class CompanyServiceTest {
                 ResourceNotFoundException.class,
                 () -> companyService.resolveReadCompanyOid("inactive-company")
         );
+        verify(companyContextProvider, never()).currentCompanyOid();
     }
 
     private Company usableCompany(String id) {

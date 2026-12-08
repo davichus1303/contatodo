@@ -52,12 +52,11 @@ public class DealService {
     /**
      * Retrieves all non-deleted deals belonging to the specified company.
      *
-     * @param requestedCompanyOid Company identifier supplied in the request.
+     * @param requestedCompanyOid Company identifier supplied in the request, or {@code null} to resolve from the session token.
      * @return List of deal responses.
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getDealsByCompany(String requestedCompanyOid) {
-        validateRequiredString(requestedCompanyOid, DealConstants.COMPANY_OID_REQUIRED);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
         Cache cache = cacheManager.getCache(DealConstants.CACHE_DEALS_BY_COMPANY);
@@ -81,12 +80,11 @@ public class DealService {
     /**
      * Retrieves all active and non-deleted deals belonging to the specified company.
      *
-     * @param requestedCompanyOid Company identifier supplied in the request.
+     * @param requestedCompanyOid Company identifier supplied in the request, or {@code null} to resolve from the session token.
      * @return List of active, non-deleted deal responses.
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getActiveNotDeletedDealsByCompany(String requestedCompanyOid) {
-        validateRequiredString(requestedCompanyOid, DealConstants.COMPANY_OID_REQUIRED);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
         Cache cache = cacheManager.getCache(DealConstants.CACHE_ACTIVE_NOT_DELETED_DEALS_BY_COMPANY);
@@ -114,13 +112,12 @@ public class DealService {
      * several tiers. The list is ordered by quantity ascending to make the
      * pricing progression stable for consumers.</p>
      *
-     * @param requestedCompanyOid Company identifier supplied in the request.
+     * @param requestedCompanyOid Company identifier supplied in the request, or {@code null} to resolve from the session token.
      * @param productOid Product identifier supplied in the request.
      * @return Offer responses, or an empty list when the product has none.
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getOffersByProduct(String requestedCompanyOid, String productOid) {
-        validateRequiredString(requestedCompanyOid, DealConstants.COMPANY_OID_REQUIRED);
         validateRequiredString(productOid, DealConstants.PRODUCT_OID_REQUIRED);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
