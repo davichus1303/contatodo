@@ -1,5 +1,6 @@
 package com.contatodo.application.mapper;
 
+import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
 import com.contatodo.application.dto.response.ProductResponse;
@@ -7,6 +8,7 @@ import com.contatodo.application.dto.response.UnitOfMeasureDetailResponse;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ProductBranch;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -27,9 +29,16 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
      * @param code Generated product code.
      * @param byUserOid Owning user identifier.
      * @param companyOid Owning company identifier (null for root).
+     * @param branches Branch assignments resolved from the catalog.
      * @return Product entity.
      */
-    public Product toEntity(CreateProductRequest request, String code, String byUserOid, CompanyOid companyOid) {
+    public Product toEntity(
+            CreateProductRequest request,
+            String code,
+            String byUserOid,
+            CompanyOid companyOid,
+            List<ProductBranch> branches
+    ) {
         LocalDateTime now = LocalDateTime.now();
         return Product.builder()
                 .name(request.getName())
@@ -46,6 +55,7 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .byUserOid(byUserOid)
                 .companyOid(companyOid)
+                .branches(branches)
                 .createdDate(now)
                 .updatedDate(now)
                 .build();
@@ -57,8 +67,14 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
      * @param product Existing product.
      * @param request Update product request.
      * @param updatedByUserOid Identifier of the user that last updated it.
+     * @param branches Resolved branch assignments, or null to keep the existing ones.
      */
-    public Product applyUpdate(Product existing, UpdateProductRequest request, String updatedByUserOid) {
+    public Product applyUpdate(
+            Product existing,
+            UpdateProductRequest request,
+            String updatedByUserOid,
+            List<ProductBranch> branches
+    ) {
         LocalDateTime now = LocalDateTime.now();
         return Product.builder()
                 .id(existing.getId())
@@ -79,6 +95,7 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
                 .byUserOid(existing.getByUserOid())
                 .updatedByUserOid(updatedByUserOid)
                 .companyOid(existing.getCompanyOid())
+                .branches(branches != null ? branches : existing.getBranches())
                 .createdDate(existing.getCreatedDate())
                 .updatedDate(now)
                 .build();
@@ -107,6 +124,7 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
         response.setIsActive(product.getIsActive());
         response.setByUserOid(product.getByUserOid());
         response.setUpdatedByUserOid(product.getUpdatedByUserOid());
+        response.setBranches(toBranchDtos(product.getBranches()));
         return response;
     }
 
@@ -151,5 +169,23 @@ public class ProductMapper implements ResponseMapper<Product, ProductResponse> {
                 .toList();
         response.setUnitOfMeasureDetails(details);
         return response;
+    }
+
+    /**
+     * Maps branch assignment value objects to response DTOs.
+     *
+     * @param branches Branch assignment value objects.
+     * @return Branch assignment DTOs.
+     */
+    private List<ProductBranchDto> toBranchDtos(List<ProductBranch> branches) {
+        return branches.stream()
+                .map(branch -> {
+                    ProductBranchDto dto = new ProductBranchDto();
+                    dto.setBranchOid(branch.branchOid());
+                    dto.setBranchName(branch.branchName());
+                    dto.setQuantity(branch.quantity());
+                    return dto;
+                })
+                .toList();
     }
 }

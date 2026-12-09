@@ -2,11 +2,14 @@ package com.contatodo.application.validators;
 
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
+import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.validators.FieldValidator;
 import org.springframework.stereotype.Component;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Validator for product request DTOs.
@@ -41,6 +44,7 @@ public class ProductValidator {
         fieldValidator.validateOptionalPositive(request.getPackSize(), ProductConstants.PRODUCT_PACK_SIZE_INVALID, errors);
         validateOptionalBarcode(request.getBarcode(), errors);
         validateUnitOfMeasuresRequired(request.getUnitOfMeasures(), errors);
+        validateBranchesIfPresent(request.getBranches(), errors);
         fieldValidator.throwIfHasErrors(errors);
     }
 
@@ -66,7 +70,42 @@ public class ProductValidator {
         fieldValidator.validateOptionalPositive(request.getPackSize(), ProductConstants.PRODUCT_PACK_SIZE_INVALID, errors);
         validateOptionalBarcode(request.getBarcode(), errors);
         validateUnitOfMeasuresIfPresent(request.getUnitOfMeasures(), errors);
+        validateBranchesIfPresent(request.getBranches(), errors);
         fieldValidator.throwIfHasErrors(errors);
+    }
+
+    /**
+     * Validates the optional branch assignments supplied in a request.
+     *
+     * <p>Absent branches keep legacy products working. When present, the list
+     * must contain at least one entry, every entry must declare a branch
+     * identifier and a non-negative quantity, and identifiers must not be
+     * repeated.</p>
+     *
+     * @param branches Branch assignments supplied in the request, may be null.
+     * @param errors Error list to append to.
+     */
+    private void validateBranchesIfPresent(List<ProductBranchDto> branches, List<String> errors) {
+        if (branches == null) {
+            return;
+        }
+        if (branches.isEmpty()) {
+            errors.add(ProductConstants.PRODUCT_BRANCH_REQUIRED);
+            return;
+        }
+        Set<String> seenOids = new HashSet<>();
+        for (ProductBranchDto branch : branches) {
+            if (branch == null || branch.getBranchOid() == null || branch.getBranchOid().isBlank()) {
+                errors.add(ProductConstants.PRODUCT_BRANCH_INVALID);
+                continue;
+            }
+            if (branch.getQuantity() == null || branch.getQuantity() < 0) {
+                errors.add(ProductConstants.PRODUCT_BRANCH_QUANTITY_INVALID);
+            }
+            if (!seenOids.add(branch.getBranchOid())) {
+                errors.add(ProductConstants.PRODUCT_BRANCH_DUPLICATE);
+            }
+        }
     }
 
     /**

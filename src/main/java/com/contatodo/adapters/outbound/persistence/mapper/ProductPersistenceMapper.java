@@ -1,8 +1,10 @@
 package com.contatodo.adapters.outbound.persistence.mapper;
 
+import com.contatodo.adapters.outbound.persistence.document.ProductBranchDocument;
 import com.contatodo.adapters.outbound.persistence.document.ProductDocument;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ProductBranch;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -39,6 +41,9 @@ public class ProductPersistenceMapper implements PersistenceMapper<ProductDocume
         document.setCompanyOid(product.getCompanyOid() != null
                 ? product.getCompanyOid().value()
                 : null);
+        document.setBranches(product.getBranches().stream()
+                .map(this::toBranchDocument)
+                .toList());
         document.setCreatedDate(product.getCreatedDate());
         document.setUpdatedDate(product.getUpdatedDate());
         return document;
@@ -70,8 +75,42 @@ public class ProductPersistenceMapper implements PersistenceMapper<ProductDocume
                 .companyOid(document.getCompanyOid() != null
                         ? CompanyOid.of(document.getCompanyOid())
                         : null)
+                .branches(toBranches(document.getBranches()))
                 .createdDate(document.getCreatedDate())
                 .updatedDate(document.getUpdatedDate())
                 .build();
+    }
+
+    /**
+     * Maps a branch assignment entity to its embedded document.
+     *
+     * @param branch Branch assignment entity.
+     * @return Embedded branch assignment document.
+     */
+    private ProductBranchDocument toBranchDocument(ProductBranch branch) {
+        ProductBranchDocument document = new ProductBranchDocument();
+        document.setBranchOid(branch.branchOid());
+        document.setBranchName(branch.branchName());
+        document.setQuantity(branch.quantity());
+        return document;
+    }
+
+    /**
+     * Maps embedded branch assignment documents to domain value objects.
+     *
+     * @param documents Embedded branch assignment documents, may be null.
+     * @return Branch assignment value objects, empty when there are none.
+     */
+    private List<ProductBranch> toBranches(List<ProductBranchDocument> documents) {
+        if (documents == null) {
+            return List.of();
+        }
+        return documents.stream()
+                .map(document -> new ProductBranch(
+                        document.getBranchOid(),
+                        document.getBranchName(),
+                        document.getQuantity()
+                ))
+                .toList();
     }
 }

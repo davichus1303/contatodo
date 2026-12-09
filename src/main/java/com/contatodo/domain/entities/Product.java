@@ -2,6 +2,7 @@ package com.contatodo.domain.entities;
 
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
+import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.exceptions.InsufficientStockException;
@@ -37,6 +38,7 @@ public final class Product {
     private final String byUserOid;
     private final String updatedByUserOid;
     private final CompanyOid companyOid;
+    private final List<ProductBranch> branches;
     private final LocalDateTime createdDate;
     private final LocalDateTime updatedDate;
 
@@ -62,6 +64,7 @@ public final class Product {
         this.byUserOid = builder.byUserOid;
         this.updatedByUserOid = builder.updatedByUserOid;
         this.companyOid = builder.companyOid;
+        this.branches = builder.branches == null ? List.of() : List.copyOf(builder.branches);
         this.createdDate = builder.createdDate;
         this.updatedDate = builder.updatedDate;
     }
@@ -152,6 +155,19 @@ public final class Product {
 
     public CompanyOid getCompanyOid() {
         return companyOid;
+    }
+
+    /**
+     * Gets the quantity of the product stored in each branch.
+     *
+     * <p>Legacy products without branches expose an empty list. Sales and
+     * acquisitions update the aggregate stock without altering these
+     * quantities.</p>
+     *
+     * @return Unmodifiable list of branch assignments.
+     */
+    public List<ProductBranch> getBranches() {
+        return branches;
     }
 
     public LocalDateTime getCreatedDate() {
@@ -296,6 +312,7 @@ public final class Product {
                 .byUserOid(byUserOid)
                 .updatedByUserOid(updatedByUserOid)
                 .companyOid(companyOid)
+                .branches(branches)
                 .createdDate(createdDate)
                 .updatedDate(updatedDate);
     }
@@ -321,6 +338,7 @@ public final class Product {
         private String byUserOid;
         private String updatedByUserOid;
         private CompanyOid companyOid;
+        private List<ProductBranch> branches;
         private LocalDateTime createdDate;
         private LocalDateTime updatedDate;
 
@@ -497,6 +515,17 @@ public final class Product {
          */
         public Builder companyOid(CompanyOid companyOid) {
             this.companyOid = companyOid;
+            return this;
+        }
+
+        /**
+         * Sets the quantity of the product stored in each branch.
+         *
+         * @param branches Branch assignments.
+         * @return This builder.
+         */
+        public Builder branches(List<ProductBranch> branches) {
+            this.branches = branches;
             return this;
         }
 
