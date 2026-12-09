@@ -3,13 +3,19 @@ package com.contatodo.application.services;
 import com.contatodo.application.dto.request.CreateAcquisitionRequest;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.domain.entities.Acquisition;
+import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.ProductCostHistory;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
+import com.contatodo.domain.model.ProductBranch;
+import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductCostHistoryRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.shared.constants.AcquisitionConstants;
+import com.contatodo.shared.constants.ProductConstants;
+import com.contatodo.shared.constants.ResponseConstants;
+import com.contatodo.shared.exceptions.InvalidRequestException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -33,6 +39,7 @@ public class ProductInventoryHandler {
 
     private final ProductRepository productRepository;
     private final ProductCostHistoryRepository productCostHistoryRepository;
+    private final BranchRepository branchRepository;
     private final ProductValidator productValidator;
     private final PackConversionService packConversionService;
 
@@ -41,17 +48,20 @@ public class ProductInventoryHandler {
      *
      * @param productRepository Product repository port.
      * @param productCostHistoryRepository Product cost history repository port.
+     * @param branchRepository Branch repository port used to resolve the optional branch.
      * @param productValidator Product validator reused for unit of measure rules.
      * @param packConversionService Shared pack to base unit converter.
      */
     public ProductInventoryHandler(
             ProductRepository productRepository,
             ProductCostHistoryRepository productCostHistoryRepository,
+            BranchRepository branchRepository,
             ProductValidator productValidator,
             PackConversionService packConversionService
     ) {
         this.productRepository = productRepository;
         this.productCostHistoryRepository = productCostHistoryRepository;
+        this.branchRepository = branchRepository;
         this.productValidator = productValidator;
         this.packConversionService = packConversionService;
     }
@@ -101,13 +111,39 @@ public class ProductInventoryHandler {
                 effectivePackSize,
                 AcquisitionConstants.PACK_SIZE_REQUIRED
         );
+        Branch branch = resolveBranch(companyOid, request.getBranchOid());
 
         if (existingProduct == null) {
             productValidator.validateRequiredUnitOfMeasures(request.getUnitOfMeasures());
-            return createProductFromAcquisition(request, userOid, companyOid, effectivePackSize, baseQuantity);
+            return createProductFromAcquisition(
+                    request, userOid, companyOid, effectivePackSize, baseQuantity, branch);
         }
 
-        return replenishExistingProduct(existingProduct, request, effectivePackSize, baseQuantity);
+        return replenishExistingProduct(existingProduct, request, effectivePackSize, baseQuantity, branch);
+    }
+
+    /**
+     * Resolves the optional branch supplied by the acquisition.
+     *
+     * <p>An absent branch identifier keeps the pre-existing acquisition
+     * behavior. A supplied identifier must reference a non-deleted, active
+     * branch of the same company.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param branchOid Branch identifier supplied in the request, may be null or blank.
+     * @return Resolved branch, or null when the request does not assign one.
+     * @throws InvalidRequestException when the branch cannot be resolved.
+     */
+    private Branch resolveBranch(CompanyOid companyOid, String branchOid) {
+        if (branchOid == null || branchOid.isBlank()) {
+            return null;
+        }
+        return branchRepository.findNotDeletedByCompanyAndOid(companyOid, branchOid)
+                .filter(branch -> Boolean.TRUE.equals(branch.getIsActive()))
+                .orElseThrow(() -> new InvalidRequestException(
+                        ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                        List.of(ProductConstants.PRODUCT_BRANCH_NOT_FOUND + ": " + branchOid)
+                ));
     }
 
     /**
@@ -159,22 +195,27 @@ public class ProductInventoryHandler {
      * @param request Create acquisition request.
      * @param packSize Effective pack size used to convert the acquisition.
      * @param baseQuantity Quantity added to inventory in base units.
+     * @param branch Resolved branch that receives the quantity, or null when omitted.
      * @return Outcome describing the updated product.
      */
     private InventoryOutcome replenishExistingProduct(
             Product existingProduct,
             CreateAcquisitionRequest request,
             Integer packSize,
-            Integer baseQuantity
+            Integer baseQuantity,
+            Branch branch
     ) {
         Double averageUnitRealCost = calculateAverageUnitRealCostIncludingNew(
                 existingProduct.getId(),
                 request.getRealCost(),
                 baseQuantity
         );
-        Product updatedProduct = backfillUnitOfMeasures(existingProduct, request)
-                .withPackSize(packSize)
-                .replenish(baseQuantity)
+        Product preparedProduct = backfillUnitOfMeasures(existingProduct, request)
+                .withPackSize(packSize);
+        Product replenishedProduct = branch != null
+                ? preparedProduct.replenish(baseQuantity, branch.getId(), branch.getName())
+                : preparedProduct.replenish(baseQuantity);
+        Product updatedProduct = replenishedProduct
                 .withAverageUnitRealCost(averageUnitRealCost)
                 .withUnitPublicCost(request.getUnitPublicCost());
         productRepository.save(updatedProduct);
@@ -239,6 +280,7 @@ public class ProductInventoryHandler {
      * @param companyOid Owning company identifier (null for root).
      * @param packSize Effective pack size used to convert the acquisition.
      * @param baseQuantity Quantity added to inventory in base units.
+     * @param branch Resolved branch that receives the quantity, or null when omitted.
      * @return Outcome describing the created product.
      */
     private InventoryOutcome createProductFromAcquisition(
@@ -246,11 +288,12 @@ public class ProductInventoryHandler {
             String userOid,
             CompanyOid companyOid,
             Integer packSize,
-            Integer baseQuantity
+            Integer baseQuantity,
+            Branch branch
     ) {
         Double averageUnitRealCost = Money.of(request.getRealCost()).divide(baseQuantity).toDouble();
         Product savedProduct = productRepository.save(
-                buildProduct(request, userOid, companyOid, averageUnitRealCost, packSize, baseQuantity)
+                buildProduct(request, userOid, companyOid, averageUnitRealCost, packSize, baseQuantity, branch)
         );
         return new InventoryOutcome(
                 savedProduct.getId(),
@@ -303,6 +346,7 @@ public class ProductInventoryHandler {
      * @param averageUnitRealCost Unit real cost derived from the acquisition.
      * @param packSize Effective pack size used to convert the acquisition.
      * @param baseQuantity Quantity added to inventory in base units.
+     * @param branch Resolved branch that receives the quantity, or null when omitted.
      * @return A new product entity ready to persist.
      */
     private Product buildProduct(
@@ -311,9 +355,13 @@ public class ProductInventoryHandler {
             CompanyOid companyOid,
             Double averageUnitRealCost,
             Integer packSize,
-            Integer baseQuantity
+            Integer baseQuantity,
+            Branch branch
     ) {
         LocalDateTime now = LocalDateTime.now();
+        List<ProductBranch> branches = branch == null
+                ? List.of()
+                : List.of(new ProductBranch(branch.getId(), branch.getName(), baseQuantity));
         return Product.builder()
                 .name(request.getProductName())
                 .description(request.getDescription() != null ? request.getDescription() : "")
@@ -327,6 +375,7 @@ public class ProductInventoryHandler {
                 .isActive(true)
                 .byUserOid(userOid)
                 .companyOid(companyOid)
+                .branches(branches)
                 .createdDate(now)
                 .updatedDate(now)
                 .build();

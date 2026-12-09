@@ -274,6 +274,57 @@ public final class Product {
     }
 
     /**
+     * Increases the aggregate stock and the quantity stored in a branch.
+     *
+     * <p>The branch is optional: when no branch identifier is supplied the
+     * product only gains aggregate stock. When it is supplied, the product's
+     * current stock must equal the sum of its branch quantities, keeping the
+     * branch breakdown authoritative. The acquired quantity is added to the
+     * matching branch, or to a new branch assignment when the product is not
+     * yet assigned to it.</p>
+     *
+     * @param quantity Quantity to add.
+     * @param branchOid Branch to add to, ignored when null or blank.
+     * @param branchName Name of the branch resolved from the catalog.
+     * @return New product instance with updated stock, branch quantity and timestamp.
+     * @throws InvalidEntityStateException if the current stock does not equal the sum of the branch quantities.
+     */
+    public Product replenish(Integer quantity, String branchOid, String branchName) {
+        if (branchOid == null || branchOid.isBlank()) {
+            return replenish(quantity);
+        }
+        int currentStock = stock != null ? stock : 0;
+        int branchTotal = branches.stream()
+                .mapToInt(ProductBranch::quantity)
+                .sum();
+        if (branchTotal != currentStock) {
+            throw new InvalidEntityStateException(ProductConstants.PRODUCT_BRANCH_STOCK_MISMATCH);
+        }
+        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 1);
+        boolean found = false;
+        for (ProductBranch branch : branches) {
+            if (branch.branchOid().equals(branchOid)) {
+                found = true;
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        branch.quantity() + quantity
+                ));
+            } else {
+                updatedBranches.add(branch);
+            }
+        }
+        if (!found) {
+            updatedBranches.add(new ProductBranch(branchOid, branchName, quantity));
+        }
+        Builder builder = copyBase();
+        builder.stock = currentStock + quantity;
+        builder.branches = updatedBranches;
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
      * Updates the public sale price of the product.
      *
      * @param unitPublicCost New unit public cost.

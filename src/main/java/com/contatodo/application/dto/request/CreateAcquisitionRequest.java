@@ -21,6 +21,7 @@ public class CreateAcquisitionRequest {
     private String supplierName;
     private String invoiceNumber;
     private String observations;
+    private String branchOid;
 
     public CreateAcquisitionRequest() {
     }
@@ -185,6 +186,28 @@ public class CreateAcquisitionRequest {
 
     public void setObservations(String observations) {
         this.observations = observations;
+    }
+
+    /**
+     * Gets the branch the acquired quantity is assigned to.
+     *
+     * <p>Optional. When present, the acquired base quantity is also added to
+     * that branch of the product, keeping the sum of the branch quantities
+     * equal to the product stock.</p>
+     *
+     * @return Branch identifier, or null when omitted.
+     */
+    public String getBranchOid() {
+        return branchOid;
+    }
+
+    /**
+     * Sets the branch the acquired quantity is assigned to.
+     *
+     * @param branchOid Branch identifier.
+     */
+    public void setBranchOid(String branchOid) {
+        this.branchOid = branchOid;
     }
 
     /**

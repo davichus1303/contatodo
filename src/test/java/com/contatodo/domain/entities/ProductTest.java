@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.exception.InvalidEntityStateException;
 import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.SaleConstants;
@@ -170,6 +171,94 @@ class ProductTest {
                 .byUserOid("user-1")
                 .build();
         assertEquals(5, base.replenish(5).getStock());
+    }
+
+    @Test
+    void replenishWithBranchAddsToStockAndBranchQuantity() {
+        Product updated = productWithBranch(4, 4).replenish(6, "branch-1", "Centro");
+
+        assertEquals(10, updated.getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 10)),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishWithBranchAddsANewBranchAssignment() {
+        Product updated = productWithBranch(4, 4).replenish(6, "branch-2", "Norte");
+
+        assertEquals(10, updated.getStock());
+        assertEquals(
+                List.of(
+                        new ProductBranch("branch-1", "Centro", 4),
+                        new ProductBranch("branch-2", "Norte", 6)
+                ),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishWithoutBranchOnlyAddsStock() {
+        Product updated = productWithBranch(4, 4).replenish(6, null, null);
+
+        assertEquals(10, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), updated.getBranches());
+    }
+
+    @Test
+    void replenishWithBranchKeepsTheOtherBranchesUntouched() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6),
+                        new ProductBranch("branch-2", "Norte", 4)
+                ))
+                .build();
+
+        Product updated = product.replenish(2, "branch-2", "Norte");
+
+        assertEquals(12, updated.getStock());
+        assertEquals(
+                List.of(
+                        new ProductBranch("branch-1", "Centro", 6),
+                        new ProductBranch("branch-2", "Norte", 6)
+                ),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishWithBranchAcceptsABranchlessProductWithZeroStock() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(0)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .build();
+
+        Product updated = product.replenish(5, "branch-1", "Centro");
+
+        assertEquals(5, updated.getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 5)),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishWithBranchRejectsWhenBranchSumDoesNotMatchStock() {
+        InvalidEntityStateException exception = assertThrows(
+                InvalidEntityStateException.class,
+                () -> productWithStock(4).replenish(6, "branch-1", "Centro")
+        );
+
+        assertEquals(ProductConstants.PRODUCT_BRANCH_STOCK_MISMATCH, exception.getMessage());
     }
 
     @Test
