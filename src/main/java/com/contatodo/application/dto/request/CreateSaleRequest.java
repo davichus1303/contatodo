@@ -10,6 +10,7 @@ public class CreateSaleRequest {
     private List<CreateSaleProductRequest> products;
     private String notes;
     private String companyOid;
+    private String branchOid;
 
     /**
      * Gets the product lines included in the sale.
@@ -57,5 +58,27 @@ public class CreateSaleRequest {
      */
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    /**
+     * Gets the branch the sale is being recorded for.
+     *
+     * <p>Optional. When present, the sold quantity is also subtracted from the
+     * quantity of every sold product in that branch, in addition to the
+     * aggregate stock.</p>
+     *
+     * @return Branch identifier, or null.
+     */
+    public String getBranchOid() {
+        return branchOid;
+    }
+
+    /**
+     * Sets the branch the sale is being recorded for.
+     *
+     * @param branchOid Branch identifier.
+     */
+    public void setBranchOid(String branchOid) {
+        this.branchOid = branchOid;
     }
 }

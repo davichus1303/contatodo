@@ -15,6 +15,7 @@ import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
@@ -110,6 +111,21 @@ class SaleServiceTest {
                 .unitPublicCost(15.0)
                 .isActive(true)
                 .byUserOid("user-1")
+                .build();
+    }
+
+    private Product productWithBranch(int stock, int branchQuantity) {
+        return Product.builder()
+                .id("product-1")
+                .name("Cafe")
+                .stock(stock)
+                .code("1")
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .isActive(true)
+                .byUserOid("user-1")
+                .branches(List.of(new ProductBranch("branch-1", "Centro", branchQuantity)))
                 .build();
     }
 
@@ -384,6 +400,184 @@ class SaleServiceTest {
         assertEquals(2, saleCaptor.getValue().getProducts().get(0).getQuantity());
         assertEquals("user-1", saleCaptor.getValue().getUserOid());
         assertEquals(expected, response);
+    }
+
+    @Test
+    void createSaleWithBranchDecreasesStockAndBranchQuantity() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithBranch(5, 4)));
+        stubValidUnit();
+        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        CreateSaleRequest request = saleRequest(40.0);
+        request.setBranchOid("branch-1");
+
+        saleService.createSale(request);
+
+        ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertEquals(3, productCaptor.getValue().getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 2)),
+                productCaptor.getValue().getBranches()
+        );
+    }
+
+    @Test
+    void createSaleWithoutBranchKeepsBranchQuantities() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithBranch(5, 4)));
+        stubValidUnit();
+        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        saleService.createSale(saleRequest(40.0));
+
+        ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertEquals(3, productCaptor.getValue().getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 4)),
+                productCaptor.getValue().getBranches()
+        );
+    }
+
+    @Test
+    void createSaleWithBranchAccumulatesRepeatedProductLines() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithBranch(10, 10)));
+        stubValidUnit();
+        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        CreateSaleRequest request = new CreateSaleRequest();
+        request.setBranchOid("branch-1");
+        request.setProducts(List.of(
+                productRequest("product-1", 2, 40.0),
+                productRequest("product-1", 3, 60.0)
+        ));
+
+        saleService.createSale(request);
+
+        ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertEquals(5, productCaptor.getValue().getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 5)),
+                productCaptor.getValue().getBranches()
+        );
+        verify(productRepository, org.mockito.Mockito.times(1))
+                .findByIdAndCompany(CompanyOid.of("company-1"), "product-1");
+    }
+
+    @Test
+    void createSaleWithBranchUsesBaseUnitsForPackQuantities() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(Product.builder()
+                        .id("product-1")
+                        .name("Cafe")
+                        .packSize(12)
+                        .stock(30)
+                        .code("1")
+                        .realCost(10.0)
+                        .unitRealCost(10.0)
+                        .unitPublicCost(15.0)
+                        .isActive(true)
+                        .byUserOid("user-1")
+                        .branches(List.of(new ProductBranch("branch-1", "Centro", 30)))
+                        .build()));
+        stubPackUnit();
+        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        CreateSaleRequest request = saleRequest(300.0);
+        request.setBranchOid("branch-1");
+
+        saleService.createSale(request);
+
+        ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertEquals(6, productCaptor.getValue().getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 6)),
+                productCaptor.getValue().getBranches()
+        );
+    }
+
+    @Test
+    void createSaleWithBranchRejectsAProductWithoutBranches() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithStock(5)));
+        stubValidUnit();
+
+        CreateSaleRequest request = saleRequest(40.0);
+        request.setBranchOid("branch-1");
+
+        com.contatodo.domain.exception.InvalidEntityStateException exception = assertThrows(
+                com.contatodo.domain.exception.InvalidEntityStateException.class,
+                () -> saleService.createSale(request)
+        );
+
+        assertEquals(SaleConstants.PRODUCT_WITHOUT_BRANCHES, exception.getMessage());
+        verify(productRepository, never()).save(any());
+        verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSaleWithBranchRejectsAnUnknownBranch() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithBranch(5, 4)));
+        stubValidUnit();
+
+        CreateSaleRequest request = saleRequest(40.0);
+        request.setBranchOid("branch-missing");
+
+        com.contatodo.domain.exception.InvalidEntityStateException exception = assertThrows(
+                com.contatodo.domain.exception.InvalidEntityStateException.class,
+                () -> saleService.createSale(request)
+        );
+
+        assertEquals(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED, exception.getMessage());
+        verify(productRepository, never()).save(any());
+        verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSaleWithBranchRejectsInsufficientBranchStock() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithBranch(10, 1)));
+        stubValidUnit();
+
+        CreateSaleRequest request = saleRequest(40.0);
+        request.setBranchOid("branch-1");
+
+        InsufficientStockException exception = assertThrows(
+                InsufficientStockException.class,
+                () -> saleService.createSale(request)
+        );
+
+        assertEquals(SaleConstants.INSUFFICIENT_BRANCH_STOCK, exception.getMessage());
+        verify(productRepository, never()).save(any());
+        verify(saleRepository, never()).save(any());
     }
 
     @Test
