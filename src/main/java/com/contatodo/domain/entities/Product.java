@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.exception.InvalidEntityStateException;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
 import com.contatodo.domain.model.ProductBranch;
@@ -9,6 +10,7 @@ import com.contatodo.shared.exceptions.InsufficientStockException;
 import com.contatodo.shared.utils.EntityValidation;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -193,6 +195,71 @@ public final class Product {
             throw new InsufficientStockException(SaleConstants.INSUFFICIENT_STOCK);
         }
         return copyWith(stock - quantity, LocalDateTime.now());
+    }
+
+    /**
+     * Decreases the aggregate stock and the quantity stored in a branch.
+     *
+     * <p>The branch is optional: when no branch identifier is supplied the
+     * product only loses aggregate stock, preserving the pre-existing sale
+     * behavior. When it is supplied, the product must be assigned to at least
+     * one branch and the requested branch must be one of them, so the branch
+     * quantity can never be altered for a product that does not track it.</p>
+     *
+     * @param quantity Quantity to subtract.
+     * @param branchOid Branch to subtract from, ignored when null or blank.
+     * @return New product instance with updated stock, branch quantity and timestamp.
+     * @throws InsufficientStockException if the aggregate stock or the branch quantity is lower than requested.
+     * @throws InvalidEntityStateException if the product has no branches or is not assigned to the requested branch.
+     */
+    public Product decreaseStock(Integer quantity, String branchOid) {
+        return decreaseStock(quantity).decreaseBranchQuantity(branchOid, quantity);
+    }
+
+    /**
+     * Decreases the quantity of the product stored in a single branch.
+     *
+     * <p>A null or blank branch identifier leaves the product untouched. A
+     * product without branches, or without the requested branch, is rejected
+     * before its branch quantities are altered.</p>
+     *
+     * @param branchOid Branch to subtract from, ignored when null or blank.
+     * @param quantity Quantity to subtract.
+     * @return New product instance with the updated branch quantity and timestamp.
+     * @throws InsufficientStockException if the branch quantity is lower than requested.
+     * @throws InvalidEntityStateException if the product has no branches or is not assigned to the requested branch.
+     */
+    public Product decreaseBranchQuantity(String branchOid, Integer quantity) {
+        if (branchOid == null || branchOid.isBlank()) {
+            return this;
+        }
+        if (branches.isEmpty()) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_WITHOUT_BRANCHES);
+        }
+        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size());
+        boolean found = false;
+        for (ProductBranch branch : branches) {
+            if (branch.branchOid().equals(branchOid)) {
+                found = true;
+                if (branch.quantity() < quantity) {
+                    throw new InsufficientStockException(SaleConstants.INSUFFICIENT_BRANCH_STOCK);
+                }
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        branch.quantity() - quantity
+                ));
+            } else {
+                updatedBranches.add(branch);
+            }
+        }
+        if (!found) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED);
+        }
+        Builder builder = copyBase();
+        builder.branches = updatedBranches;
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
     }
 
     /**

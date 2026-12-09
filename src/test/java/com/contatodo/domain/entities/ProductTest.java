@@ -67,6 +67,94 @@ class ProductTest {
     }
 
     @Test
+    void decreaseStockWithBranchSubtractsFromStockAndBranchQuantity() {
+        Product updated = productWithBranch(10, 6).decreaseStock(4, "branch-1");
+
+        assertEquals(6, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 2)), updated.getBranches());
+    }
+
+    @Test
+    void decreaseStockWithoutBranchOnlySubtractsFromStock() {
+        Product updated = productWithBranch(10, 6).decreaseStock(4, null);
+
+        assertEquals(6, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 6)), updated.getBranches());
+    }
+
+    @Test
+    void decreaseStockWithBlankBranchOnlySubtractsFromStock() {
+        Product updated = productWithBranch(10, 6).decreaseStock(4, "  ");
+
+        assertEquals(6, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 6)), updated.getBranches());
+    }
+
+    @Test
+    void decreaseStockWithBranchRejectsProductWithoutBranches() {
+        com.contatodo.domain.exception.InvalidEntityStateException exception = assertThrows(
+                com.contatodo.domain.exception.InvalidEntityStateException.class,
+                () -> productWithStock(10).decreaseStock(1, "branch-1")
+        );
+
+        assertEquals(SaleConstants.PRODUCT_WITHOUT_BRANCHES, exception.getMessage());
+    }
+
+    @Test
+    void decreaseStockWithUnknownBranchRejectsTheTransition() {
+        com.contatodo.domain.exception.InvalidEntityStateException exception = assertThrows(
+                com.contatodo.domain.exception.InvalidEntityStateException.class,
+                () -> productWithBranch(10, 6).decreaseStock(1, "branch-missing")
+        );
+
+        assertEquals(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED, exception.getMessage());
+    }
+
+    @Test
+    void decreaseStockWithBranchRejectsQuantityAboveBranchQuantity() {
+        InsufficientStockException exception = assertThrows(
+                InsufficientStockException.class,
+                () -> productWithBranch(10, 2).decreaseStock(3, "branch-1")
+        );
+
+        assertEquals(SaleConstants.INSUFFICIENT_BRANCH_STOCK, exception.getMessage());
+    }
+
+    @Test
+    void decreaseStockWithBranchKeepsTheOtherBranchesUntouched() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6),
+                        new ProductBranch("branch-2", "Norte", 4)
+                ))
+                .build();
+
+        Product updated = product.decreaseStock(2, "branch-2");
+
+        assertEquals(8, updated.getStock());
+        assertEquals(List.of(
+                new ProductBranch("branch-1", "Centro", 6),
+                new ProductBranch("branch-2", "Norte", 2)
+        ), updated.getBranches());
+    }
+
+    private Product productWithBranch(int stock, int branchQuantity) {
+        return Product.builder()
+                .name("Cafe")
+                .stock(stock)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(new ProductBranch("branch-1", "Centro", branchQuantity)))
+                .build();
+    }
+
+    @Test
     void replenishAddsAcquiredQuantity() {
         Product updated = productWithStock(7).replenish(5);
         assertEquals(12, updated.getStock());

@@ -112,6 +112,10 @@ public class SaleService {
      * quantity multiplied by the pack size, matching the base units removed
      * from stock.</p>
      *
+     * <p>When the request carries a branch identifier, the same base quantity
+     * is also subtracted from that branch of every sold product. Products
+     * without branches, or without the requested branch, reject the sale.</p>
+     *
      * @param request Create sale request.
      * @return Created sale response.
      * @throws ResourceNotFoundException when no company can be resolved, a product is missing from it or the user does not exist.
@@ -124,7 +128,7 @@ public class SaleService {
                 .orElseThrow(() -> new ResourceNotFoundException(SaleConstants.USER_NOT_FOUND));
 
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
-        PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts());
+        PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts(), request.getBranchOid());
 
         Long saleNumber = generateDailySaleNumber(companyOid);
         Sale sale = Sale.place(
@@ -258,11 +262,13 @@ public class SaleService {
      *
      * @param companyOid Owning company identifier.
      * @param requestedProducts Product lines supplied in the request.
+     * @param branchOid Branch to subtract the sold quantity from, ignored when null or blank.
      * @return Sale product lines ready to be attached to the sale and the products with decreased stock.
      */
     private PreparedSale prepareProducts(
             CompanyOid companyOid,
-            List<CreateSaleProductRequest> requestedProducts
+            List<CreateSaleProductRequest> requestedProducts,
+            String branchOid
     ) {
         Map<String, Product> productsByOid = new LinkedHashMap<>();
         Map<String, UnitOfMeasure> unitsByOid = new LinkedHashMap<>();
@@ -283,7 +289,7 @@ public class SaleService {
                     product.getPackSize(),
                     SaleConstants.SALE_PACK_SIZE_REQUIRED
             );
-            Product updatedProduct = product.decreaseStock(baseQuantity);
+            Product updatedProduct = product.decreaseStock(baseQuantity, branchOid);
             productsByOid.put(request.getProductOid(), updatedProduct);
 
             products.add(buildSaleProduct(product, baseQuantity, request));
