@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
 import com.contatodo.application.dto.response.ProductResponse;
@@ -7,10 +8,13 @@ import com.contatodo.application.mapper.ProductMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
+import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ProductBranch;
+import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
@@ -55,6 +59,9 @@ class ProductServiceTest {
     @Mock
     private UnitOfMeasureRepository unitOfMeasureRepository;
 
+    @Mock
+    private BranchRepository branchRepository;
+
     private UnitOfMeasureValidator unitOfMeasureValidator;
 
     @Mock
@@ -75,7 +82,7 @@ class ProductServiceTest {
     void setUp() {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
         productService = new ProductService(
-                productRepository, userRepository, unitOfMeasureRepository, unitOfMeasureValidator,
+                productRepository, userRepository, unitOfMeasureRepository, branchRepository, unitOfMeasureValidator,
                 productValidator, productMapper, authenticatedUserProvider, companyService
         );
     }
@@ -121,7 +128,7 @@ class ProductServiceTest {
 
         productService.createProduct(request);
 
-        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), eq(CompanyOid.of("company-9")));
+        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), eq(CompanyOid.of("company-9")), eq(List.of()));
     }
 
     @Test
@@ -156,7 +163,7 @@ class ProductServiceTest {
 
         productService.createProduct(request);
 
-        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), eq(CompanyOid.of("company-1")));
+        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), eq(CompanyOid.of("company-1")), eq(List.of()));
     }
 
     @Test
@@ -172,7 +179,7 @@ class ProductServiceTest {
 
         productService.createProduct(request);
 
-        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), isNull());
+        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), isNull(), eq(List.of()));
     }
 
     @Test
@@ -199,7 +206,7 @@ class ProductServiceTest {
 
         productService.createProduct(createRequest());
 
-        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), eq(CompanyOid.of("company-1")));
+        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), eq(CompanyOid.of("company-1")), eq(List.of()));
     }
 
     @Test
@@ -212,7 +219,7 @@ class ProductServiceTest {
 
         productService.createProduct(createRequest());
 
-        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), isNull());
+        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), isNull(), eq(List.of()));
     }
 
     @Test
@@ -225,7 +232,7 @@ class ProductServiceTest {
 
         productService.createProduct(createRequest());
 
-        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), isNull());
+        verify(productMapper).toEntity(any(), eq("1"), eq("user-1"), isNull(), eq(List.of()));
     }
 
     @Test
@@ -392,13 +399,13 @@ class ProductServiceTest {
                 .build();
         when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
-        when(productMapper.applyUpdate(any(), any(), eq("editor-1"))).thenReturn(existing);
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"), nullable(List.class))).thenReturn(existing);
         when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(productMapper.toResponse(any())).thenReturn(new com.contatodo.application.dto.response.ProductResponse());
 
         productService.updateProduct("p-1", new com.contatodo.application.dto.request.UpdateProductRequest());
 
-        verify(productMapper).applyUpdate(eq(existing), any(), eq("editor-1"));
+        verify(productMapper).applyUpdate(eq(existing), any(), eq("editor-1"), isNull());
     }
 
     @Test
@@ -523,7 +530,7 @@ class ProductServiceTest {
         when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
                 .thenReturn(Optional.of(existing));
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
-        when(productMapper.applyUpdate(any(), any(), eq("editor-1"))).thenReturn(existing);
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"), nullable(List.class))).thenReturn(existing);
         when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
 
@@ -566,7 +573,7 @@ class ProductServiceTest {
         request.setBarcode("   ");
         when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
-        when(productMapper.applyUpdate(any(), any(), eq("editor-1"))).thenReturn(existing);
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"), nullable(List.class))).thenReturn(existing);
         when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
 
@@ -574,5 +581,175 @@ class ProductServiceTest {
 
         verify(productRepository, never()).findByBarcode(any(), any());
         verify(productRepository).save(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void createProductResolvesBranchNamesFromTheCatalog() {
+        CreateProductRequest request = createRequest();
+        request.setCompanyOid("company-1");
+        request.setBranches(List.of(productBranch("branch-1", 4), productBranch("branch-2", 6)));
+        stubCreateProduct("company-1");
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", true)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-2"))
+                .thenReturn(Optional.of(branch("branch-2", "Norte", true)));
+
+        productService.createProduct(request);
+
+        ArgumentCaptor<List<ProductBranch>> branchesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(productMapper).toEntity(
+                any(), eq("1"), eq("user-1"), eq(CompanyOid.of("company-1")), branchesCaptor.capture()
+        );
+        List<ProductBranch> branches = branchesCaptor.getValue();
+        assertEquals(2, branches.size());
+        assertEquals("branch-1", branches.get(0).branchOid());
+        assertEquals("Centro", branches.get(0).branchName());
+        assertEquals(4, branches.get(0).quantity());
+        assertEquals("branch-2", branches.get(1).branchOid());
+        assertEquals("Norte", branches.get(1).branchName());
+        assertEquals(6, branches.get(1).quantity());
+    }
+
+    @Test
+    void createProductRejectsBranchesThatCannotBeResolved() {
+        CreateProductRequest request = createRequest();
+        request.setCompanyOid("company-1");
+        request.setBranches(List.of(productBranch("branch-missing", 10)));
+        stubCreateProductUntilBranches("company-1");
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-missing"))
+                .thenReturn(Optional.empty());
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.createProduct(request)
+        );
+
+        assertTrue(exception.getDetails().stream()
+                .anyMatch(detail -> detail.contains(ProductConstants.PRODUCT_BRANCH_NOT_FOUND)));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void createProductRejectsAnInactiveBranch() {
+        CreateProductRequest request = createRequest();
+        request.setCompanyOid("company-1");
+        request.setBranches(List.of(productBranch("branch-1", 10)));
+        stubCreateProductUntilBranches("company-1");
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", false)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.createProduct(request)
+        );
+
+        assertTrue(exception.getDetails().stream()
+                .anyMatch(detail -> detail.contains(ProductConstants.PRODUCT_BRANCH_NOT_FOUND)));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void createProductRejectsBranchesThatDoNotAddUpToTheStock() {
+        CreateProductRequest request = createRequest();
+        request.setCompanyOid("company-1");
+        request.setBranches(List.of(productBranch("branch-1", 4), productBranch("branch-2", 5)));
+        stubCreateProductUntilBranches("company-1");
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", true)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-2"))
+                .thenReturn(Optional.of(branch("branch-2", "Norte", true)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.createProduct(request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BRANCH_STOCK_MISMATCH));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void updateProductComparesBranchesAgainstTheExistingStockWhenNoStockIsSent() {
+        Product existing = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .stock(10)
+                .code("42")
+                .companyOid(CompanyOid.of("company-1"))
+                .byUserOid("creator-1")
+                .build();
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.setBranches(List.of(productBranch("branch-1", 4), productBranch("branch-2", 6)));
+        when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", true)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-2"))
+                .thenReturn(Optional.of(branch("branch-2", "Norte", true)));
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"), nullable(List.class))).thenReturn(existing);
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
+
+        productService.updateProduct("p-1", request);
+
+        ArgumentCaptor<List<ProductBranch>> branchesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(productMapper).applyUpdate(eq(existing), any(), eq("editor-1"), branchesCaptor.capture());
+        assertEquals(2, branchesCaptor.getValue().size());
+        assertEquals("Centro", branchesCaptor.getValue().get(0).branchName());
+        assertEquals(6, branchesCaptor.getValue().get(1).quantity());
+    }
+
+    @Test
+    void updateProductWithoutBranchesDoesNotResolveTheCatalog() {
+        Product existing = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .stock(10)
+                .code("42")
+                .companyOid(CompanyOid.of("company-1"))
+                .byUserOid("creator-1")
+                .build();
+        when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"), nullable(List.class))).thenReturn(existing);
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
+
+        productService.updateProduct("p-1", new UpdateProductRequest());
+
+        verify(branchRepository, never()).findNotDeletedByCompanyAndOid(any(), any());
+        verify(productMapper).applyUpdate(eq(existing), any(), eq("editor-1"), isNull());
+    }
+
+    private void stubCreateProduct(String companyOid) {
+        stubCreateProductUntilBranches(companyOid);
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
+    }
+
+    private void stubCreateProductUntilBranches(String companyOid) {
+        when(authenticatedUserProvider.getCurrentUserEmail()).thenReturn("david@example.com");
+        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(owner()));
+        when(companyService.resolveCompanyOid(companyOid)).thenReturn(CompanyOid.of(companyOid));
+        when(productRepository.findTopByOrderByCodeDesc()).thenReturn(Optional.empty());
+    }
+
+    private ProductBranchDto productBranch(String branchOid, Integer quantity) {
+        ProductBranchDto branch = new ProductBranchDto();
+        branch.setBranchOid(branchOid);
+        branch.setQuantity(quantity);
+        return branch;
+    }
+
+    private Branch branch(String id, String name, boolean isActive) {
+        return Branch.builder()
+                .id(id)
+                .name(name)
+                .companyOid("company-1")
+                .isActive(isActive)
+                .isDelete(false)
+                .build();
     }
 }

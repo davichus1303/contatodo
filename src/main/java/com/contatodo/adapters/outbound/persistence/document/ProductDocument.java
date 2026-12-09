@@ -39,6 +39,7 @@ public class ProductDocument {
     private String byUserOid;
     private String updatedByUserOid;
     private String companyOid;
+    private List<ProductBranchDocument> branches;
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
 
@@ -184,5 +185,13 @@ public class ProductDocument {
 
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    public List<ProductBranchDocument> getBranches() {
+        return branches;
+    }
+
+    public void setBranches(List<ProductBranchDocument> branches) {
+        this.branches = branches;
     }
 }

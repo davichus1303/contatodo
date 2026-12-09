@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.exceptions.InsufficientStockException;
@@ -226,5 +227,48 @@ class ProductTest {
         assertEquals(List.of("uom-1"), product.decreaseStock(1).getUnitOfMeasures());
         assertEquals(List.of("uom-1"), product.withUnitPublicCost(20.0).getUnitOfMeasures());
         assertEquals(List.of("uom-1"), product.withAverageUnitRealCost(12.0).getUnitOfMeasures());
+    }
+
+    @Test
+    void buildDefaultsBranchesToAnEmptyList() {
+        Product product = Product.builder().name("Cafe").build();
+
+        assertTrue(product.getBranches().isEmpty());
+    }
+
+    @Test
+    void buildCopiesBranchesDefensively() {
+        List<ProductBranch> branches = new ArrayList<>(List.of(new ProductBranch("branch-1", "Centro", 4)));
+        Product product = Product.builder()
+                .name("Cafe")
+                .branches(branches)
+                .build();
+
+        branches.add(new ProductBranch("branch-2", "Norte", 1));
+
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), product.getBranches());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> product.getBranches().add(new ProductBranch("branch-2", "Norte", 1))
+        );
+    }
+
+    @Test
+    void stockTransitionsPreserveBranches() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(4)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(new ProductBranch("branch-1", "Centro", 4)))
+                .build();
+
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), product.replenish(2).getBranches());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), product.decreaseStock(1).getBranches());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 4)),
+                product.withAverageUnitRealCost(12.0).getBranches()
+        );
     }
 }
