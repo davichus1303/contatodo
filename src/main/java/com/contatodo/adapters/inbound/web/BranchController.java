@@ -2,7 +2,7 @@ package com.contatodo.adapters.inbound.web;
 
 import com.contatodo.application.dto.request.CreateBranchRequest;
 import com.contatodo.application.dto.request.UpdateBranchRequest;
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchDto;
 import com.contatodo.application.services.BranchService;
 import com.contatodo.shared.constants.BranchConstants;
 import com.contatodo.shared.constants.ResponseConstants;
@@ -47,9 +47,9 @@ public class BranchController {
      * @return List of branches.
      */
     @GetMapping
-    public ResponseEntity<ApiResponse<List<BranchResponse>>> getBranches(
+    public ResponseEntity<ApiResponse<List<BranchDto>>> getBranches(
             @RequestParam(required = false) String companyOid) {
-        List<BranchResponse> branches = branchService.getBranches(companyOid);
+        List<BranchDto> branches = branchService.getBranches(companyOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, branches);
     }
 
@@ -60,8 +60,8 @@ public class BranchController {
      * @return Created branch.
      */
     @PostMapping
-    public ResponseEntity<ApiResponse<BranchResponse>> createBranch(@RequestBody CreateBranchRequest request) {
-        BranchResponse branch = branchService.createBranch(request);
+    public ResponseEntity<ApiResponse<BranchDto>> createBranch(@RequestBody CreateBranchRequest request) {
+        BranchDto branch = branchService.createBranch(request);
         return WebResponses.ok(BranchConstants.CREATED_SUCCESS, branch);
     }
 
@@ -74,11 +74,11 @@ public class BranchController {
      * @return Updated branch.
      */
     @PutMapping("/{branchOid}")
-    public ResponseEntity<ApiResponse<BranchResponse>> updateBranch(
+    public ResponseEntity<ApiResponse<BranchDto>> updateBranch(
             @PathVariable String branchOid,
             @RequestParam(required = false) String companyOid,
             @RequestBody UpdateBranchRequest request) {
-        BranchResponse branch = branchService.updateBranch(branchOid, companyOid, request);
+        BranchDto branch = branchService.updateBranch(branchOid, companyOid, request);
         return WebResponses.ok(BranchConstants.UPDATED_SUCCESS, branch);
     }
 

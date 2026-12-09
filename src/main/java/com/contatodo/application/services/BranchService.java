@@ -2,7 +2,7 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.dto.request.CreateBranchRequest;
 import com.contatodo.application.dto.request.UpdateBranchRequest;
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchDto;
 import com.contatodo.application.mapper.BranchMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.BranchValidator;
@@ -58,7 +58,7 @@ public class BranchService {
      * @param requestedCompanyOid Company identifier supplied in the request.
      * @return List of branch responses.
      */
-    public List<BranchResponse> getBranches(String requestedCompanyOid) {
+    public List<BranchDto> getBranches(String requestedCompanyOid) {
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<Branch> branches = branchRepository.findAllNotDeletedByCompany(companyOid);
         return branchMapper.toResponseList(branches);
@@ -75,7 +75,7 @@ public class BranchService {
      * @return Created branch response.
      * @throws InvalidRequestException when the name already exists or the branch cannot be saved.
      */
-    public BranchResponse createBranch(CreateBranchRequest request) {
+    public BranchDto createBranch(CreateBranchRequest request) {
         branchValidator.validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
@@ -109,7 +109,7 @@ public class BranchService {
      * @return Updated branch response.
      * @throws InvalidRequestException when the branch does not exist or cannot be saved.
      */
-    public BranchResponse updateBranch(String branchOid, String requestedCompanyOid, UpdateBranchRequest request) {
+    public BranchDto updateBranch(String branchOid, String requestedCompanyOid, UpdateBranchRequest request) {
         branchValidator.validateUpdateRequest(request);
 
         CompanyOid sourceCompanyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);

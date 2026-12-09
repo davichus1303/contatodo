@@ -3,9 +3,9 @@ package com.contatodo.application.dto.response;
 import java.time.LocalDateTime;
 
 /**
- * Response DTO for a branch.
+ * DTO for a branch.
  */
-public class BranchResponse {
+public class BranchDto {
 
     private String id;
     private String name;
@@ -18,7 +18,7 @@ public class BranchResponse {
     private Boolean isDelete;
     private Boolean isActive;
 
-    public BranchResponse() {
+    public BranchDto() {
     }
 
     public String getId() {

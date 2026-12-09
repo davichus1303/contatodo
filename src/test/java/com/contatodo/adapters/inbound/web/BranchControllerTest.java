@@ -1,6 +1,6 @@
 package com.contatodo.adapters.inbound.web;
 
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchDto;
 import com.contatodo.application.services.BranchService;
 import com.contatodo.infrastructure.security.JwtService;
 import org.junit.jupiter.api.Test;
@@ -103,9 +103,9 @@ class BranchControllerTest {
                 .andExpect(jsonPath("$.data").isEmpty());
     }
 
-    private BranchResponse branchResponse() {
+    private BranchDto branchResponse() {
         LocalDateTime createdDate = LocalDateTime.of(2024, 1, 1, 10, 0);
-        BranchResponse response = new BranchResponse();
+        BranchDto response = new BranchDto();
         response.setId("b1");
         response.setName("Downtown");
         response.setUbication("Main street 100");

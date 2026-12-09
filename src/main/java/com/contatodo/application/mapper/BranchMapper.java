@@ -2,7 +2,7 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreateBranchRequest;
 import com.contatodo.application.dto.request.UpdateBranchRequest;
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchDto;
 import com.contatodo.domain.entities.Branch;
 import org.springframework.stereotype.Component;
 
@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
  * Mapper for branch entities and DTOs.
  */
 @Component
-public class BranchMapper implements ResponseMapper<Branch, BranchResponse> {
+public class BranchMapper implements ResponseMapper<Branch, BranchDto> {
 
     /**
      * Maps a create request to a domain entity.
@@ -43,8 +43,8 @@ public class BranchMapper implements ResponseMapper<Branch, BranchResponse> {
      * @param branch Branch entity.
      * @return Branch response.
      */
-    public BranchResponse toResponse(Branch branch) {
-        BranchResponse response = new BranchResponse();
+    public BranchDto toResponse(Branch branch) {
+        BranchDto response = new BranchDto();
         response.setId(branch.getId());
         response.setName(branch.getName());
         response.setUbication(branch.getUbication());
