@@ -11,7 +11,9 @@ import com.contatodo.shared.utils.EntityValidation;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -274,25 +276,22 @@ public final class Product {
     }
 
     /**
-     * Increases the aggregate stock and the quantity stored in a branch.
+     * Increases the aggregate stock distributing the acquired quantity across
+     * the given branches.
      *
-     * <p>The branch is optional: when no branch identifier is supplied the
-     * product only gains aggregate stock. When it is supplied, the product's
-     * current stock must equal the sum of its branch quantities, keeping the
-     * branch breakdown authoritative. The acquired quantity is added to the
-     * matching branch, or to a new branch assignment when the product is not
-     * yet assigned to it.</p>
+     * <p>The branch assignments are optional: when the list is empty the
+     * product only gains aggregate stock, preserving the pre-existing
+     * acquisition behavior. When it is supplied, the product's current stock
+     * must equal the sum of its branch quantities, keeping the branch
+     * breakdown authoritative. Every addition is summed into the matching
+     * branch, or appended as a new branch assignment when the product is not
+     * yet assigned to it; additions to the same branch are merged.</p>
      *
-     * @param quantity Quantity to add.
-     * @param branchOid Branch to add to, ignored when null or blank.
-     * @param branchName Name of the branch resolved from the catalog.
-     * @return New product instance with updated stock, branch quantity and timestamp.
+     * @param additions Branch quantities to add, expressed in base units.
+     * @return New product instance with updated stock, branch quantities and timestamp.
      * @throws InvalidEntityStateException if the current stock does not equal the sum of the branch quantities.
      */
-    public Product replenish(Integer quantity, String branchOid, String branchName) {
-        if (branchOid == null || branchOid.isBlank()) {
-            return replenish(quantity);
-        }
+    public Product replenishBranches(List<ProductBranch> additions) {
         int currentStock = stock != null ? stock : 0;
         int branchTotal = branches.stream()
                 .mapToInt(ProductBranch::quantity)
@@ -300,26 +299,30 @@ public final class Product {
         if (branchTotal != currentStock) {
             throw new InvalidEntityStateException(ProductConstants.PRODUCT_BRANCH_STOCK_MISMATCH);
         }
-        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 1);
-        boolean found = false;
+        Map<String, ProductBranch> updatedByOid = new LinkedHashMap<>();
         for (ProductBranch branch : branches) {
-            if (branch.branchOid().equals(branchOid)) {
-                found = true;
-                updatedBranches.add(new ProductBranch(
-                        branch.branchOid(),
-                        branch.branchName(),
-                        branch.quantity() + quantity
-                ));
+            updatedByOid.put(branch.branchOid(), branch);
+        }
+        int addedQuantity = 0;
+        for (ProductBranch addition : additions) {
+            addedQuantity += addition.quantity();
+            ProductBranch existing = updatedByOid.get(addition.branchOid());
+            if (existing != null) {
+                updatedByOid.put(
+                        addition.branchOid(),
+                        new ProductBranch(
+                                addition.branchOid(),
+                                existing.branchName(),
+                                existing.quantity() + addition.quantity()
+                        )
+                );
             } else {
-                updatedBranches.add(branch);
+                updatedByOid.put(addition.branchOid(), addition);
             }
         }
-        if (!found) {
-            updatedBranches.add(new ProductBranch(branchOid, branchName, quantity));
-        }
         Builder builder = copyBase();
-        builder.stock = currentStock + quantity;
-        builder.branches = updatedBranches;
+        builder.stock = currentStock + addedQuantity;
+        builder.branches = List.copyOf(updatedByOid.values());
         builder.updatedDate = LocalDateTime.now();
         return new Product(builder);
     }

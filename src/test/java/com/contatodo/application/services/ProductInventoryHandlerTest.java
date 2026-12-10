@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateAcquisitionRequest;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.domain.entities.Acquisition;
@@ -133,6 +134,13 @@ class ProductInventoryHandlerTest {
                 .isActive(isActive)
                 .isDelete(false)
                 .build();
+    }
+
+    private ProductBranchDto branchDto(String branchOid, Integer quantity) {
+        ProductBranchDto dto = new ProductBranchDto();
+        dto.setBranchOid(branchOid);
+        dto.setQuantity(quantity);
+        return dto;
     }
 
     private ProductCostHistory history(Double realCost, Integer quantity) {
@@ -572,6 +580,160 @@ class ProductInventoryHandlerTest {
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
         verify(productRepository).save(captor.capture());
         assertEquals(List.of("uom-1", "uom-2"), captor.getValue().getUnitOfMeasures());
+    }
+
+    @Test
+    void applyToInventoryDistributesTheQuantityAcrossTheRequestedBranches() {
+        CreateAcquisitionRequest request = request(60.0, 6);
+        request.setBranches(List.of(
+                branchDto("branch-1", 4),
+                branchDto("branch-2", 2)
+        ));
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProductWithBranch(4, 4)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", true)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-2"))
+                .thenReturn(Optional.of(branch("branch-2", "Norte", true)));
+        when(productCostHistoryRepository.findByProductOid("p-1")).thenReturn(List.of(
+                history(40.0, 4)
+        ));
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(10, captor.getValue().getStock());
+        assertEquals(
+                List.of(
+                        new ProductBranch("branch-1", "Centro", 8),
+                        new ProductBranch("branch-2", "Norte", 2)
+                ),
+                captor.getValue().getBranches()
+        );
+    }
+
+    @Test
+    void applyToInventoryConvertsEveryBranchQuantityToBaseUnits() {
+        CreateAcquisitionRequest request = request(120.0, 2);
+        request.setPackSize(10);
+        request.setBranches(List.of(
+                branchDto("branch-1", 1),
+                branchDto("branch-2", 1)
+        ));
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProductWithBranch(4, 4)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", true)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-2"))
+                .thenReturn(Optional.of(branch("branch-2", "Norte", true)));
+        when(productCostHistoryRepository.findByProductOid("p-1")).thenReturn(List.of(
+                history(40.0, 4)
+        ));
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), true);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(24, captor.getValue().getStock());
+        assertEquals(
+                List.of(
+                        new ProductBranch("branch-1", "Centro", 14),
+                        new ProductBranch("branch-2", "Norte", 10)
+                ),
+                captor.getValue().getBranches()
+        );
+    }
+
+    @Test
+    void applyToInventoryCreatesProductWithTheRequestedBranches() {
+        CreateAcquisitionRequest request = request(50.0, 5);
+        request.setBranches(List.of(
+                branchDto("branch-1", 2),
+                branchDto("branch-2", 3)
+        ));
+        when(productRepository.findByNameAndIsActiveTrue("Cafe")).thenReturn(Optional.empty());
+        when(productRepository.findAll(any(CompanyOid.class))).thenReturn(List.of());
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", true)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-2"))
+                .thenReturn(Optional.of(branch("branch-2", "Norte", true)));
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(5, captor.getValue().getStock());
+        assertEquals(
+                List.of(
+                        new ProductBranch("branch-1", "Centro", 2),
+                        new ProductBranch("branch-2", "Norte", 3)
+                ),
+                captor.getValue().getBranches()
+        );
+    }
+
+    @Test
+    void applyToInventoryRejectsBranchQuantitiesThatDoNotAddUpToTheAcquiredQuantity() {
+        CreateAcquisitionRequest request = request(60.0, 6);
+        request.setBranches(List.of(
+                branchDto("branch-1", 4),
+                branchDto("branch-2", 1)
+        ));
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProductWithBranch(4, 4)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Centro", true)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-2"))
+                .thenReturn(Optional.of(branch("branch-2", "Norte", true)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false)
+        );
+
+        assertTrue(exception.getDetails().contains(AcquisitionConstants.BRANCH_QUANTITIES_MISMATCH));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void applyToInventoryRejectsAnUnknownBranchInTheBranchesList() {
+        CreateAcquisitionRequest request = request(60.0, 6);
+        request.setBranches(List.of(branchDto("branch-missing", 6)));
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProductWithBranch(4, 4)));
+        when(branchRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "branch-missing"))
+                .thenReturn(Optional.empty());
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false)
+        );
+
+        assertTrue(exception.getDetails().contains(
+                ProductConstants.PRODUCT_BRANCH_NOT_FOUND + ": branch-missing"));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void applyToInventoryRejectsABlankBranchInTheBranchesList() {
+        CreateAcquisitionRequest request = request(60.0, 6);
+        request.setBranches(List.of(branchDto("  ", 6)));
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProductWithBranch(4, 4)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false)
+        );
+
+        assertTrue(exception.getDetails().contains(
+                ProductConstants.PRODUCT_BRANCH_NOT_FOUND + ":   "));
+        verify(branchRepository, never()).findNotDeletedByCompanyAndOid(any(), any());
+        verify(productRepository, never()).save(any());
     }
 
     @Test

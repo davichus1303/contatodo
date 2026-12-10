@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateAcquisitionRequest;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.domain.entities.Acquisition;
@@ -21,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -111,15 +113,91 @@ public class ProductInventoryHandler {
                 effectivePackSize,
                 AcquisitionConstants.PACK_SIZE_REQUIRED
         );
-        Branch branch = resolveBranch(companyOid, request.getBranchOid());
+        List<ProductBranch> branchAdditions = resolveBranchAdditions(
+                companyOid, request, isPack, effectivePackSize, baseQuantity);
 
         if (existingProduct == null) {
             productValidator.validateRequiredUnitOfMeasures(request.getUnitOfMeasures());
             return createProductFromAcquisition(
-                    request, userOid, companyOid, effectivePackSize, baseQuantity, branch);
+                    request, userOid, companyOid, effectivePackSize, baseQuantity, branchAdditions);
         }
 
-        return replenishExistingProduct(existingProduct, request, effectivePackSize, baseQuantity, branch);
+        return replenishExistingProduct(existingProduct, request, effectivePackSize, baseQuantity, branchAdditions);
+    }
+
+    /**
+     * Resolves the branch additions applied by the acquisition.
+     *
+     * <p>When the request carries a branch list, every entry must reference a
+     * non-deleted, active branch of the same company and its quantity —
+     * expressed in the acquisition unit — is converted to base units. The
+     * converted quantities must add up to the acquired base quantity so the
+     * branch breakdown always matches the stock delta. When the list is
+     * absent, the legacy single {@code branchOid} keeps assigning the whole
+     * quantity to one branch.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param request Create acquisition request.
+     * @param isPack Whether the acquired unit of measure represents a pack.
+     * @param packSize Effective pack size used to convert the acquisition.
+     * @param baseQuantity Quantity added to inventory in base units.
+     * @return Branch additions in base units, empty when the request assigns none.
+     * @throws InvalidRequestException when a branch cannot be resolved or the quantities do not add up.
+     */
+    private List<ProductBranch> resolveBranchAdditions(
+            CompanyOid companyOid,
+            CreateAcquisitionRequest request,
+            boolean isPack,
+            Integer packSize,
+            int baseQuantity
+    ) {
+        List<ProductBranchDto> requestedBranches = request.getBranches();
+        if (requestedBranches == null || requestedBranches.isEmpty()) {
+            Branch legacyBranch = resolveBranch(companyOid, request.getBranchOid());
+            return legacyBranch == null
+                    ? List.of()
+                    : List.of(new ProductBranch(legacyBranch.getId(), legacyBranch.getName(), baseQuantity));
+        }
+
+        List<ProductBranch> additions = new ArrayList<>(requestedBranches.size());
+        long distributedQuantity = 0;
+        for (ProductBranchDto requestedBranch : requestedBranches) {
+            Branch branch = resolveRequiredBranch(companyOid, requestedBranch.getBranchOid());
+            int branchBaseQuantity = packConversionService.toBaseUnits(
+                    requestedBranch.getQuantity(),
+                    isPack,
+                    packSize,
+                    AcquisitionConstants.PACK_SIZE_REQUIRED
+            );
+            additions.add(new ProductBranch(branch.getId(), branch.getName(), branchBaseQuantity));
+            distributedQuantity += branchBaseQuantity;
+        }
+        if (distributedQuantity != baseQuantity) {
+            throw new InvalidRequestException(
+                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                    List.of(AcquisitionConstants.BRANCH_QUANTITIES_MISMATCH)
+            );
+        }
+        return additions;
+    }
+
+    /**
+     * Resolves a branch that must exist for a branch assignment.
+     *
+     * @param companyOid Owning company identifier.
+     * @param branchOid Branch identifier supplied in the request.
+     * @return Resolved branch.
+     * @throws InvalidRequestException when the branch is missing, deleted or inactive.
+     */
+    private Branch resolveRequiredBranch(CompanyOid companyOid, String branchOid) {
+        Branch branch = resolveBranch(companyOid, branchOid);
+        if (branch == null) {
+            throw new InvalidRequestException(
+                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                    List.of(ProductConstants.PRODUCT_BRANCH_NOT_FOUND + ": " + branchOid)
+            );
+        }
+        return branch;
     }
 
     /**
@@ -195,7 +273,7 @@ public class ProductInventoryHandler {
      * @param request Create acquisition request.
      * @param packSize Effective pack size used to convert the acquisition.
      * @param baseQuantity Quantity added to inventory in base units.
-     * @param branch Resolved branch that receives the quantity, or null when omitted.
+     * @param branchAdditions Resolved branch quantities to add, empty when omitted.
      * @return Outcome describing the updated product.
      */
     private InventoryOutcome replenishExistingProduct(
@@ -203,7 +281,7 @@ public class ProductInventoryHandler {
             CreateAcquisitionRequest request,
             Integer packSize,
             Integer baseQuantity,
-            Branch branch
+            List<ProductBranch> branchAdditions
     ) {
         Double averageUnitRealCost = calculateAverageUnitRealCostIncludingNew(
                 existingProduct.getId(),
@@ -212,9 +290,9 @@ public class ProductInventoryHandler {
         );
         Product preparedProduct = backfillUnitOfMeasures(existingProduct, request)
                 .withPackSize(packSize);
-        Product replenishedProduct = branch != null
-                ? preparedProduct.replenish(baseQuantity, branch.getId(), branch.getName())
-                : preparedProduct.replenish(baseQuantity);
+        Product replenishedProduct = branchAdditions.isEmpty()
+                ? preparedProduct.replenish(baseQuantity)
+                : preparedProduct.replenishBranches(branchAdditions);
         Product updatedProduct = replenishedProduct
                 .withAverageUnitRealCost(averageUnitRealCost)
                 .withUnitPublicCost(request.getUnitPublicCost());
@@ -280,7 +358,7 @@ public class ProductInventoryHandler {
      * @param companyOid Owning company identifier (null for root).
      * @param packSize Effective pack size used to convert the acquisition.
      * @param baseQuantity Quantity added to inventory in base units.
-     * @param branch Resolved branch that receives the quantity, or null when omitted.
+     * @param branchAdditions Resolved branch quantities to assign, empty when omitted.
      * @return Outcome describing the created product.
      */
     private InventoryOutcome createProductFromAcquisition(
@@ -289,11 +367,11 @@ public class ProductInventoryHandler {
             CompanyOid companyOid,
             Integer packSize,
             Integer baseQuantity,
-            Branch branch
+            List<ProductBranch> branchAdditions
     ) {
         Double averageUnitRealCost = Money.of(request.getRealCost()).divide(baseQuantity).toDouble();
         Product savedProduct = productRepository.save(
-                buildProduct(request, userOid, companyOid, averageUnitRealCost, packSize, baseQuantity, branch)
+                buildProduct(request, userOid, companyOid, averageUnitRealCost, packSize, baseQuantity, branchAdditions)
         );
         return new InventoryOutcome(
                 savedProduct.getId(),
@@ -346,7 +424,7 @@ public class ProductInventoryHandler {
      * @param averageUnitRealCost Unit real cost derived from the acquisition.
      * @param packSize Effective pack size used to convert the acquisition.
      * @param baseQuantity Quantity added to inventory in base units.
-     * @param branch Resolved branch that receives the quantity, or null when omitted.
+     * @param branchAdditions Resolved branch quantities to assign, empty when omitted.
      * @return A new product entity ready to persist.
      */
     private Product buildProduct(
@@ -356,12 +434,9 @@ public class ProductInventoryHandler {
             Double averageUnitRealCost,
             Integer packSize,
             Integer baseQuantity,
-            Branch branch
+            List<ProductBranch> branchAdditions
     ) {
         LocalDateTime now = LocalDateTime.now();
-        List<ProductBranch> branches = branch == null
-                ? List.of()
-                : List.of(new ProductBranch(branch.getId(), branch.getName(), baseQuantity));
         return Product.builder()
                 .name(request.getProductName())
                 .description(request.getDescription() != null ? request.getDescription() : "")
@@ -375,7 +450,7 @@ public class ProductInventoryHandler {
                 .isActive(true)
                 .byUserOid(userOid)
                 .companyOid(companyOid)
-                .branches(branches)
+                .branches(branchAdditions)
                 .createdDate(now)
                 .updatedDate(now)
                 .build();

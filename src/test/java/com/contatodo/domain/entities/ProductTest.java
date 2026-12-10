@@ -174,8 +174,10 @@ class ProductTest {
     }
 
     @Test
-    void replenishWithBranchAddsToStockAndBranchQuantity() {
-        Product updated = productWithBranch(4, 4).replenish(6, "branch-1", "Centro");
+    void replenishBranchesAddsToStockAndBranchQuantities() {
+        Product updated = productWithBranch(4, 4).replenishBranches(List.of(
+                new ProductBranch("branch-1", "Centro", 6)
+        ));
 
         assertEquals(10, updated.getStock());
         assertEquals(
@@ -185,8 +187,10 @@ class ProductTest {
     }
 
     @Test
-    void replenishWithBranchAddsANewBranchAssignment() {
-        Product updated = productWithBranch(4, 4).replenish(6, "branch-2", "Norte");
+    void replenishBranchesAddsANewBranchAssignment() {
+        Product updated = productWithBranch(4, 4).replenishBranches(List.of(
+                new ProductBranch("branch-2", "Norte", 6)
+        ));
 
         assertEquals(10, updated.getStock());
         assertEquals(
@@ -199,15 +203,7 @@ class ProductTest {
     }
 
     @Test
-    void replenishWithoutBranchOnlyAddsStock() {
-        Product updated = productWithBranch(4, 4).replenish(6, null, null);
-
-        assertEquals(10, updated.getStock());
-        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), updated.getBranches());
-    }
-
-    @Test
-    void replenishWithBranchKeepsTheOtherBranchesUntouched() {
+    void replenishBranchesDistributesTheQuantityAcrossBranches() {
         Product product = Product.builder()
                 .name("Cafe")
                 .stock(10)
@@ -220,29 +216,29 @@ class ProductTest {
                 ))
                 .build();
 
-        Product updated = product.replenish(2, "branch-2", "Norte");
+        Product updated = product.replenishBranches(List.of(
+                new ProductBranch("branch-1", "Centro", 3),
+                new ProductBranch("branch-2", "Norte", 2),
+                new ProductBranch("branch-3", "Sur", 1)
+        ));
 
-        assertEquals(12, updated.getStock());
+        assertEquals(16, updated.getStock());
         assertEquals(
                 List.of(
-                        new ProductBranch("branch-1", "Centro", 6),
-                        new ProductBranch("branch-2", "Norte", 6)
+                        new ProductBranch("branch-1", "Centro", 9),
+                        new ProductBranch("branch-2", "Norte", 6),
+                        new ProductBranch("branch-3", "Sur", 1)
                 ),
                 updated.getBranches()
         );
     }
 
     @Test
-    void replenishWithBranchAcceptsABranchlessProductWithZeroStock() {
-        Product product = Product.builder()
-                .name("Cafe")
-                .stock(0)
-                .realCost(10.0)
-                .unitRealCost(10.0)
-                .unitPublicCost(15.0)
-                .build();
-
-        Product updated = product.replenish(5, "branch-1", "Centro");
+    void replenishBranchesMergesRepeatedAdditionsToTheSameBranch() {
+        Product updated = productWithStock(0).replenishBranches(List.of(
+                new ProductBranch("branch-1", "Centro", 3),
+                new ProductBranch("branch-1", "Centro", 2)
+        ));
 
         assertEquals(5, updated.getStock());
         assertEquals(
@@ -252,10 +248,20 @@ class ProductTest {
     }
 
     @Test
-    void replenishWithBranchRejectsWhenBranchSumDoesNotMatchStock() {
+    void replenishBranchesWithAnEmptyListOnlyAddsNoStock() {
+        Product updated = productWithBranch(4, 4).replenishBranches(List.of());
+
+        assertEquals(4, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), updated.getBranches());
+    }
+
+    @Test
+    void replenishBranchesRejectsWhenBranchSumDoesNotMatchStock() {
         InvalidEntityStateException exception = assertThrows(
                 InvalidEntityStateException.class,
-                () -> productWithStock(4).replenish(6, "branch-1", "Centro")
+                () -> productWithStock(4).replenishBranches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6)
+                ))
         );
 
         assertEquals(ProductConstants.PRODUCT_BRANCH_STOCK_MISMATCH, exception.getMessage());
