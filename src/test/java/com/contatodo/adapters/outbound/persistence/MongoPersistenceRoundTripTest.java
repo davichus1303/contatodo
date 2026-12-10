@@ -50,6 +50,7 @@ class MongoPersistenceRoundTripTest {
                 .password("hashed")
                 .name("Round Trip")
                 .phoneNumber("987654321")
+                .branchOid("branch-roundtrip")
                 .build();
 
         User saved = userRepository.save(user);
@@ -60,6 +61,7 @@ class MongoPersistenceRoundTripTest {
         assertEquals("roundtrip", reloaded.get().getUserName());
         assertEquals("hashed", reloaded.get().getPassword());
         assertEquals("987654321", reloaded.get().getPhoneNumber());
+        assertEquals("branch-roundtrip", reloaded.get().getBranchOid());
     }
 
     @Test

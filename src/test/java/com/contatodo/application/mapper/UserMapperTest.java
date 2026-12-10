@@ -2,6 +2,7 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.dto.response.UserResponse;
 import com.contatodo.domain.entities.User;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,33 @@ class UserMapperTest {
         User user = userMapper.toEntity(request, "hashed", "role-1", "creator-1", true);
 
         assertNull(user.getPhoneNumber());
+    }
+
+    @Test
+    void toEntityStoresTheBranchOidWhenTheCreateRequestCarriesABranch() {
+        CreateUserRequest request = new CreateUserRequest();
+        request.setUserName("david");
+        request.setEmail("david@example.com");
+        request.setName("David");
+        BranchResponse branch = new BranchResponse();
+        branch.setOid("branch-1");
+        request.setBranch(branch);
+
+        User user = userMapper.toEntity(request, "hashed", "role-1", "creator-1", true);
+
+        assertEquals("branch-1", user.getBranchOid());
+    }
+
+    @Test
+    void toEntityLeavesTheBranchOidNullWhenTheCreateRequestHasNoBranch() {
+        CreateUserRequest request = new CreateUserRequest();
+        request.setUserName("david");
+        request.setEmail("david@example.com");
+        request.setName("David");
+
+        User user = userMapper.toEntity(request, "hashed", "role-1", "creator-1", true);
+
+        assertNull(user.getBranchOid());
     }
 
     @Test
@@ -125,6 +153,96 @@ class UserMapperTest {
         assertEquals(false, updated.isActive());
         assertEquals("role-1", updated.getRoleId());
         assertEquals(false, updated.isFirstLogin());
+    }
+
+    @Test
+    void applyUpdateSetsTheBranchOidWhenTheRequestCarriesABranch() {
+        UpdateUserRequest request = new UpdateUserRequest();
+        BranchResponse branch = new BranchResponse();
+        branch.setOid("branch-1");
+        request.setBranch(branch);
+
+        User updated = userMapper.applyUpdate(existingUser(), request, null, "editor-1");
+
+        assertEquals("branch-1", updated.getBranchOid());
+    }
+
+    @Test
+    void applyUpdateKeepsTheBranchOidWhenTheRequestHasNoBranch() {
+        User withBranch = User.builder()
+                .id("user-1")
+                .userName("david")
+                .email("david@example.com")
+                .password("hashed")
+                .name("David")
+                .branchOid("branch-1")
+                .createdDate(LocalDateTime.of(2026, 1, 1, 0, 0))
+                .build();
+
+        User updated = userMapper.applyUpdate(withBranch, new UpdateUserRequest(), null, "editor-1");
+
+        assertEquals("branch-1", updated.getBranchOid());
+    }
+
+    @Test
+    void applyUpdateKeepsTheBranchOidWhenTheRequestBranchOidIsBlank() {
+        User withBranch = User.builder()
+                .id("user-1")
+                .userName("david")
+                .email("david@example.com")
+                .password("hashed")
+                .name("David")
+                .branchOid("branch-1")
+                .createdDate(LocalDateTime.of(2026, 1, 1, 0, 0))
+                .build();
+        UpdateUserRequest request = new UpdateUserRequest();
+        BranchResponse branch = new BranchResponse();
+        branch.setOid("  ");
+        request.setBranch(branch);
+
+        User updated = userMapper.applyUpdate(withBranch, request, null, "editor-1");
+
+        assertEquals("branch-1", updated.getBranchOid());
+    }
+
+    @Test
+    void toResponseCopiesTheBranchReferenceAndOid() {
+        BranchResponse branch = new BranchResponse();
+        branch.setOid("branch-1");
+        branch.setName("Main");
+        User user = User.builder()
+                .id("user-1")
+                .userName("david")
+                .email("david@example.com")
+                .password("hashed")
+                .name("David")
+                .branchOid("branch-1")
+                .createdDate(LocalDateTime.of(2026, 1, 1, 0, 0))
+                .build();
+
+        UserResponse response = userMapper.toResponse(user, null, null, branch);
+
+        assertEquals("branch-1", response.getBranchOid());
+        assertEquals("branch-1", response.getBranch().getOid());
+        assertEquals("Main", response.getBranch().getName());
+    }
+
+    @Test
+    void toListResponseCopiesTheBranchOidWithoutResolvingTheBranch() {
+        User user = User.builder()
+                .id("user-1")
+                .userName("david")
+                .email("david@example.com")
+                .password("hashed")
+                .name("David")
+                .branchOid("branch-1")
+                .createdDate(LocalDateTime.of(2026, 1, 1, 0, 0))
+                .build();
+
+        UserResponse response = userMapper.toResponse(user);
+
+        assertEquals("branch-1", response.getBranchOid());
+        assertNull(response.getBranch());
     }
 
     @Test

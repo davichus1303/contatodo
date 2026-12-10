@@ -4,11 +4,13 @@ import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.dto.response.LoginResponse;
 import com.contatodo.application.dto.response.RolePermissionResponse;
 import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.application.dto.response.UserResponse;
+import com.contatodo.application.mapper.BranchMapper;
 import com.contatodo.application.mapper.CompanyMapper;
 import com.contatodo.application.mapper.RoleMapper;
 import com.contatodo.application.mapper.UserMapper;
@@ -18,14 +20,17 @@ import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.CompanyOidValidator;
 import com.contatodo.application.port.TokenProvider;
 import com.contatodo.application.validators.UserValidator;
+import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ModulePermissionAction;
+import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.CompanyRepository;
 import com.contatodo.domain.repositories.RoleRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.BranchConstants;
 import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.UserConstants;
 import com.contatodo.shared.exceptions.AuthenticationException;
@@ -49,11 +54,13 @@ public class UserService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final CompanyRepository companyRepository;
+    private final BranchRepository branchRepository;
     private final CompanyOidValidator companyOidValidator;
     private final UserValidator userValidator;
     private final UserMapper userMapper;
     private final RoleMapper roleMapper;
     private final CompanyMapper companyMapper;
+    private final BranchMapper branchMapper;
     private final PasswordEncoder passwordEncoder;
     private final TokenProvider tokenProvider;
     private final CompanyContextProvider companyContextProvider;
@@ -67,11 +74,13 @@ public class UserService {
      * @param userRepository User repository port.
      * @param roleRepository Role repository port.
      * @param companyRepository Company repository port.
+     * @param branchRepository Branch repository port.
      * @param companyOidValidator Company identifier validator.
      * @param userValidator User validator.
      * @param userMapper User mapper.
      * @param roleMapper Role mapper.
      * @param companyMapper Company mapper.
+     * @param branchMapper Branch mapper.
      * @param passwordEncoder Password encoder.
      * @param tokenProvider Security token provider.
      * @param companyContextProvider Company context provider.
@@ -83,11 +92,13 @@ public class UserService {
             UserRepository userRepository,
             RoleRepository roleRepository,
             CompanyRepository companyRepository,
+            BranchRepository branchRepository,
             CompanyOidValidator companyOidValidator,
             UserValidator userValidator,
             UserMapper userMapper,
             RoleMapper roleMapper,
             CompanyMapper companyMapper,
+            BranchMapper branchMapper,
             PasswordEncoder passwordEncoder,
             TokenProvider tokenProvider,
             CompanyContextProvider companyContextProvider,
@@ -98,11 +109,13 @@ public class UserService {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.companyRepository = companyRepository;
+        this.branchRepository = branchRepository;
         this.companyOidValidator = companyOidValidator;
         this.userValidator = userValidator;
         this.userMapper = userMapper;
         this.roleMapper = roleMapper;
         this.companyMapper = companyMapper;
+        this.branchMapper = branchMapper;
         this.passwordEncoder = passwordEncoder;
         this.tokenProvider = tokenProvider;
         this.companyContextProvider = companyContextProvider;
@@ -133,6 +146,7 @@ public class UserService {
         // Validate companyOid if provided
         String effectiveCompanyOid = companyOidValidator.validate(resolveWritableCompanyOid(request.getCompanyOid()));
         request.setCompanyOid(effectiveCompanyOid);
+        validateBranch(request.getBranch());
 
         String hashedPassword = passwordEncoder.encode(request.getPassword());
 
@@ -191,6 +205,8 @@ public class UserService {
         String effectiveCompanyOid = companyOidValidator.validate(resolveWritableCompanyOid(request.getCompanyOid()));
         request.setCompanyOid(effectiveCompanyOid);
 
+        validateBranch(request.getBranch());
+
         String hashedPassword = request.getPassword() != null
                 ? passwordEncoder.encode(request.getPassword())
                 : null;
@@ -199,7 +215,12 @@ public class UserService {
         User updatedUser = userRepository.save(
                 userMapper.applyUpdate(user, request, hashedPassword, updatedByUserOid)
         );
-        return userMapper.toResponse(updatedUser);
+        return userMapper.toResponse(
+                updatedUser,
+                null,
+                null,
+                resolveBranchReference(updatedUser)
+        );
     }
 
     /**
@@ -234,7 +255,8 @@ public class UserService {
         List<User> users = userRepository.findAllActive(companyOid);
         Map<String, RoleResponse> roles = resolveRoles(users);
         Map<String, CompanyResponse> companies = resolveCompanies(users);
-        return userMapper.toResponseList(users, roles, companies);
+        Map<String, BranchResponse> branches = resolveBranches(users);
+        return userMapper.toResponseList(users, roles, companies, branches);
     }
 
     /**
@@ -253,7 +275,8 @@ public class UserService {
         List<User> users = userRepository.findAllActiveInSessionScope();
         Map<String, RoleResponse> roles = resolveRoles(users);
         Map<String, CompanyResponse> companies = resolveCompanies(users);
-        return userMapper.toResponseList(users, roles, companies);
+        Map<String, BranchResponse> branches = resolveBranches(users);
+        return userMapper.toResponseList(users, roles, companies, branches);
     }
 
     /**
@@ -350,6 +373,65 @@ public class UserService {
     }
 
     /**
+     * Resolves the branches referenced by the given users, keyed by branch identifier.
+     *
+     * @param users Users whose branches must be resolved.
+     * @return Map of branch identifiers to resolved branch references.
+     */
+    private Map<String, BranchResponse> resolveBranches(List<User> users) {
+        Map<String, BranchResponse> branches = new HashMap<>();
+        for (User user : users) {
+            String branchOid = user.getBranchOid();
+            if (branchOid == null || branches.containsKey(branchOid)) {
+                continue;
+            }
+            try {
+                branchRepository.findNotDeletedById(branchOid)
+                        .ifPresent(branch -> branches.put(branchOid, branchMapper.toReferenceResponse(branch)));
+            } catch (RuntimeException exception) {
+                // A single broken branch must not prevent the remaining users from loading.
+            }
+        }
+        return branches;
+    }
+
+    /**
+     * Resolves the branch reference of a single user.
+     *
+     * @param user User whose branch must be resolved.
+     * @return Branch reference, or null when the user has no branch or it cannot be resolved.
+     */
+    private BranchResponse resolveBranchReference(User user) {
+        if (user.getBranchOid() == null) {
+            return null;
+        }
+        try {
+            return branchRepository.findNotDeletedById(user.getBranchOid())
+                    .map(branchMapper::toReferenceResponse)
+                    .orElse(null);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    /**
+     * Verifies that the branch carried by an update request exists.
+     *
+     * <p>A request without branch or with a blank oid leaves the current branch
+     * untouched, so no lookup is performed.</p>
+     *
+     * @param branch Branch carried by the request, possibly null.
+     * @throws ResourceNotFoundException when the branch does not exist or is deleted.
+     */
+    private void validateBranch(BranchResponse branch) {
+        if (branch == null || branch.getOid() == null || branch.getOid().isBlank()) {
+            return;
+        }
+        branchRepository.findNotDeletedById(branch.getOid())
+                .orElseThrow(() -> new ResourceNotFoundException(BranchConstants.NOT_FOUND_ERROR));
+    }
+
+    /**
      * Retrieves a user by email.
      *
      * @param email User email.
@@ -362,7 +444,12 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException(UserConstants.USER_NOT_FOUND));
         Map<String, RoleResponse> roles = resolveRoles(List.of(user));
         Map<String, CompanyResponse> companies = resolveCompanies(List.of(user));
-        return userMapper.toResponse(user, roles.get(user.getRoleId()), companies.get(user.getCompanyOid()));
+        return userMapper.toResponse(
+                user,
+                roles.get(user.getRoleId()),
+                companies.get(user.getCompanyOid()),
+                resolveBranchReference(user)
+        );
     }
 
     /**
@@ -378,7 +465,12 @@ public class UserService {
         User user = resolveAuthenticatedUser();
         Map<String, RoleResponse> roles = resolveRoles(List.of(user));
         Map<String, CompanyResponse> companies = resolveCompanies(List.of(user));
-        return userMapper.toResponse(user, roles.get(user.getRoleId()), companies.get(user.getCompanyOid()));
+        return userMapper.toResponse(
+                user,
+                roles.get(user.getRoleId()),
+                companies.get(user.getCompanyOid()),
+                resolveBranchReference(user)
+        );
     }
 
     /**
@@ -454,11 +546,20 @@ public class UserService {
             claims.put(AuthConstants.JWT_CLAIM_COMPANY_OID, user.getCompanyOid());
         }
 
+        if (user.getBranchOid() != null) {
+            claims.put(AuthConstants.JWT_CLAIM_BRANCH_OID, user.getBranchOid());
+        }
+
         Map<String, CompanyResponse> companies = resolveCompanies(List.of(user));
 
         LoginResponse response = new LoginResponse();
         response.setToken(tokenProvider.generateToken(user.getEmail(), claims));
-        response.setUser(userMapper.toResponse(user, roleResponse, companies.get(user.getCompanyOid())));
+        response.setUser(userMapper.toResponse(
+                user,
+                roleResponse,
+                companies.get(user.getCompanyOid()),
+                resolveBranchReference(user)
+        ));
         return response;
     }
 }

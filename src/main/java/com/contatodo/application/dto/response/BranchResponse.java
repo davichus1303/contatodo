@@ -1,0 +1,26 @@
+package com.contatodo.application.dto.response;
+
+/**
+ * Response DTO for a branch reference, exposing only the identifier and name.
+ */
+public class BranchResponse {
+
+    private String oid;
+    private String name;
+
+    public String getOid() {
+        return oid;
+    }
+
+    public void setOid(String oid) {
+        this.oid = oid;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+}

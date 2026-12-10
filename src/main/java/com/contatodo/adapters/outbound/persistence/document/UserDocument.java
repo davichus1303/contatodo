@@ -20,6 +20,7 @@ public class UserDocument {
     private String phoneNumber;
     private String roleId;
     private String companyOid;
+    private String branchOid;
     private String byUserOid;
     private boolean isActive;
     private boolean isDeleted;
@@ -90,6 +91,14 @@ public class UserDocument {
 
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    public String getBranchOid() {
+        return branchOid;
+    }
+
+    public void setBranchOid(String branchOid) {
+        this.branchOid = branchOid;
     }
 
     public String getByUserOid() {

@@ -14,7 +14,9 @@ public class UserResponse {
     private String phoneNumber;
     private RoleResponse role;
     private CompanyResponse company;
+    private BranchResponse branch;
     private String companyOid;
+    private String branchOid;
     private String byUserOid;
     private String updatedByUserOid;
     private boolean isActive;
@@ -78,12 +80,28 @@ public class UserResponse {
         this.company = company;
     }
 
+    public BranchResponse getBranch() {
+        return branch;
+    }
+
+    public void setBranch(BranchResponse branch) {
+        this.branch = branch;
+    }
+
     public String getCompanyOid() {
         return companyOid;
     }
 
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    public String getBranchOid() {
+        return branchOid;
+    }
+
+    public void setBranchOid(String branchOid) {
+        this.branchOid = branchOid;
     }
 
     public String getByUserOid() {

@@ -25,6 +25,7 @@ public final class User {
     private final String phoneNumber;
     private final String roleId;
     private final String companyOid;
+    private final String branchOid;
     private final String byUserOid;
     private final boolean isActive;
     private final boolean isDelete;
@@ -47,6 +48,7 @@ public final class User {
         this.phoneNumber = builder.phoneNumber;
         this.roleId = builder.roleId;
         this.companyOid = builder.companyOid;
+        this.branchOid = builder.branchOid;
         this.byUserOid = builder.byUserOid;
         this.isActive = builder.isActive;
         this.isDelete = builder.isDelete;
@@ -95,6 +97,10 @@ public final class User {
 
     public String getCompanyOid() {
         return companyOid;
+    }
+
+    public String getBranchOid() {
+        return branchOid;
     }
 
     public String getByUserOid() {
@@ -169,6 +175,7 @@ public final class User {
                 .phoneNumber(phoneNumber)
                 .roleId(roleId)
                 .companyOid(companyOid)
+                .branchOid(branchOid)
                 .byUserOid(byUserOid)
                 .isActive(isActive)
                 .isDelete(isDelete)
@@ -191,6 +198,7 @@ public final class User {
         private String phoneNumber;
         private String roleId;
         private String companyOid;
+        private String branchOid;
         private String byUserOid;
         private boolean isActive = true;
         private boolean isDelete;
@@ -284,6 +292,17 @@ public final class User {
          */
         public Builder companyOid(String companyOid) {
             this.companyOid = companyOid;
+            return this;
+        }
+
+        /**
+         * Sets the optional branch identifier.
+         *
+         * @param branchOid Branch identifier.
+         * @return This builder.
+         */
+        public Builder branchOid(String branchOid) {
+            this.branchOid = branchOid;
             return this;
         }
 

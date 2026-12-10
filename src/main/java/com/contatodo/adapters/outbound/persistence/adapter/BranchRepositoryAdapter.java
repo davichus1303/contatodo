@@ -69,6 +69,15 @@ public class BranchRepositoryAdapter implements BranchRepository {
      * {@inheritDoc}
      */
     @Override
+    public Optional<Branch> findNotDeletedById(String branchOid) {
+        return branchMongoRepository.findByIsDeleteFalseAndId(branchOid)
+                .map(persistenceMapper::toEntity);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Optional<Branch> findNotDeletedByCompanyAndName(CompanyOid companyOid, String name) {
         String companyValue = companyOid != null ? companyOid.value() : null;
         return branchMongoRepository.findByIsDeleteFalseAndCompanyOidAndName(companyValue, name)
