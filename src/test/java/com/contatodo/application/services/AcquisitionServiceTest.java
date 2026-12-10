@@ -1,8 +1,12 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.cache.ReadThroughCache;
+import com.contatodo.application.cursor.CursorCodec;
 import com.contatodo.application.dto.request.CreateAcquisitionRequest;
 import com.contatodo.application.dto.request.CreateExpenseRequest;
 import com.contatodo.application.dto.response.AcquisitionResponse;
+import com.contatodo.application.dto.response.AcquisitionSummaryResponse;
+import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.mapper.AcquisitionMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.AcquisitionValidator;
@@ -15,7 +19,9 @@ import com.contatodo.domain.repositories.AcquisitionRepository;
 import com.contatodo.domain.repositories.AcquisitionTypeRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
+import com.contatodo.shared.constants.AcquisitionConstants;
 import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,18 +30,25 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -92,7 +105,8 @@ class AcquisitionServiceTest {
                 authenticatedUserProvider,
                 expenseService,
                 productInventoryHandler,
-                companyService
+                companyService,
+                new ReadThroughCache(new ConcurrentMapCacheManager())
         );
     }
 
@@ -123,6 +137,194 @@ class AcquisitionServiceTest {
 
         assertEquals(AuthConstants.COMPANY_CONTEXT_REQUIRED, exception.getMessage());
         verify(acquisitionRepository, never()).findByAcquisitionDateBetween(any(), any(), any());
+    }
+
+    @Test
+    void getAcquisitionsPageRejectsSizeOutOfRange() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> acquisitionService.getAcquisitionsPage(null, null, null, null, "next", 0)
+        );
+
+        assertTrue(exception.getDetails().contains(AcquisitionConstants.ACQUISITIONS_SIZE_INVALID));
+        verify(acquisitionRepository, never())
+                .findCursorPageByAcquisitionDateBetween(any(), any(), any(), any(), any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void getAcquisitionsPageRejectsAnUnknownDirection() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> acquisitionService.getAcquisitionsPage(null, null, null, null, "sideways", 10)
+        );
+
+        assertTrue(exception.getDetails().contains(CursorConstants.DIRECTION_INVALID));
+        verify(acquisitionRepository, never())
+                .findCursorPageByAcquisitionDateBetween(any(), any(), any(), any(), any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void getAcquisitionsPageRejectsAMalformedCursor() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> acquisitionService.getAcquisitionsPage(null, null, null, "not-base64!!!", "next", 10)
+        );
+
+        assertTrue(exception.getDetails().contains(CursorConstants.CURSOR_INVALID));
+        verify(acquisitionRepository, never())
+                .findCursorPageByAcquisitionDateBetween(any(), any(), any(), any(), any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void getAcquisitionsPageDelegatesCompanyResolutionAndBuildsTheCursorMetadata() {
+        CompanyOid companyOid = CompanyOid.of("resolved-company");
+        LocalDateTime base = LocalDateTime.of(2026, 9, 10, 12, 0);
+        List<Acquisition> fetched = List.of(
+                acquisition("a3", base),
+                acquisition("a2", base.minusMinutes(1)),
+                acquisition("a1", base.minusMinutes(2))
+        );
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
+        when(acquisitionRepository.findCursorPageByAcquisitionDateBetween(
+                eq(companyOid), any(), any(), isNull(), isNull(), eq(3), eq(true)))
+                .thenReturn(fetched);
+        when(acquisitionMapper.toResponseList(any(), any(), any()))
+                .thenReturn(List.of(new AcquisitionResponse(), new AcquisitionResponse()));
+
+        CursorPageResponse<AcquisitionResponse> response =
+                acquisitionService.getAcquisitionsPage("param-company", null, null, null, "next", 2);
+
+        assertEquals(2, response.getContent().size());
+        assertEquals(2, response.getSize());
+        assertTrue(response.isHasNext());
+        assertFalse(response.isHasPrevious());
+        assertNotNull(response.getNextCursor());
+        assertNull(response.getPreviousCursor());
+        verify(acquisitionRepository).findCursorPageByAcquisitionDateBetween(
+                eq(companyOid), any(), any(), isNull(), isNull(), eq(3), eq(true));
+    }
+
+    @Test
+    void getAcquisitionsPageMovesBackwardsFromTheDecodedCursor() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        LocalDateTime boundary = LocalDateTime.of(2026, 9, 10, 12, 0);
+        String cursor = CursorCodec.encode(boundary.toString(), "a5");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(acquisitionRepository.findCursorPageByAcquisitionDateBetween(
+                eq(companyOid), any(), any(), eq(boundary), eq("a5"), eq(3), eq(false)))
+                .thenReturn(List.of(
+                        acquisition("a6", boundary.plusMinutes(1)),
+                        acquisition("a7", boundary.plusMinutes(2))
+                ));
+        when(acquisitionMapper.toResponseList(any(), any(), any()))
+                .thenReturn(List.of(new AcquisitionResponse(), new AcquisitionResponse()));
+
+        CursorPageResponse<AcquisitionResponse> response =
+                acquisitionService.getAcquisitionsPage(null, null, null, cursor, "previous", 2);
+
+        assertTrue(response.isHasNext());
+        assertFalse(response.isHasPrevious());
+        assertNotNull(response.getNextCursor());
+        assertNull(response.getPreviousCursor());
+        verify(acquisitionRepository).findCursorPageByAcquisitionDateBetween(
+                eq(companyOid), any(), any(), eq(boundary), eq("a5"), eq(3), eq(false));
+    }
+
+    @Test
+    void getAcquisitionsPageServesRepeatedIdenticalReadsFromCache() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(acquisitionRepository.findCursorPageByAcquisitionDateBetween(
+                eq(companyOid), any(), any(), isNull(), isNull(), eq(11), eq(true)))
+                .thenReturn(List.of());
+        when(acquisitionMapper.toResponseList(any(), any(), any())).thenReturn(List.of());
+
+        acquisitionService.getAcquisitionsPage(null, null, null, null, "next", 10);
+        acquisitionService.getAcquisitionsPage(null, null, null, null, "next", 10);
+
+        verify(acquisitionRepository, times(1)).findCursorPageByAcquisitionDateBetween(
+                eq(companyOid), any(), any(), isNull(), isNull(), eq(11), eq(true));
+    }
+
+    @Test
+    void getAcquisitionsSummaryServesRepeatedIdenticalReadsFromCache() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(acquisitionRepository.findByAcquisitionDateBetween(eq(companyOid), any(), any()))
+                .thenReturn(List.of());
+        when(acquisitionMapper.toResponseList(any(), any(), any())).thenReturn(List.of());
+
+        acquisitionService.getAcquisitionsSummary(null, null, null);
+        acquisitionService.getAcquisitionsSummary(null, null, null);
+
+        verify(acquisitionRepository, times(1)).findByAcquisitionDateBetween(eq(companyOid), any(), any());
+    }
+
+    @Test
+    void registerAcquisitionInvalidatesTheCachedAcquisitionViewsOfItsCompany() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(companyService.resolveCompanyOid(any())).thenReturn(companyOid);
+        when(acquisitionRepository.findByAcquisitionDateBetween(eq(companyOid), any(), any()))
+                .thenReturn(List.of());
+        when(acquisitionMapper.toResponseList(any(), any(), any())).thenReturn(List.of());
+
+        acquisitionService.getAcquisitionsSummary(null, null, null);
+
+        CreateAcquisitionRequest request = new CreateAcquisitionRequest();
+        request.setAcquisitionTypeOid("type-1");
+        request.setProductName("Fuel");
+        request.setRealCost(100.0);
+        request.setUnitOfMeasure("uom-1");
+        AcquisitionType acquisitionType = AcquisitionType.builder()
+                .id("type-1")
+                .name("Fuel")
+                .byUserOid("user-1")
+                .affectsInventory(false)
+                .build();
+        Acquisition savedAcquisition = Acquisition.builder()
+                .id("a-1")
+                .acquisitionTypeOid("type-1")
+                .productName("Fuel")
+                .unitOfMeasure("uom-1")
+                .quantity(1)
+                .realCost(100.0)
+                .acquisitionDate(LocalDateTime.now())
+                .byUserOid("user-1")
+                .build();
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
+        when(acquisitionTypeRepository.findById("type-1")).thenReturn(Optional.of(acquisitionType));
+        when(unitOfMeasureRepository.findActiveByCompany(companyOid))
+                .thenReturn(List.of(unitOfMeasure("uom-1")));
+        when(acquisitionMapper.toEntity(any(), any(), any(), any(), any())).thenReturn(savedAcquisition);
+        when(acquisitionRepository.save(any())).thenReturn(savedAcquisition);
+        when(acquisitionMapper.toResponse(any(), any(), any())).thenReturn(new AcquisitionResponse());
+
+        acquisitionService.registerAcquisition(request);
+        acquisitionService.getAcquisitionsSummary(null, null, null);
+
+        verify(acquisitionRepository, times(2)).findByAcquisitionDateBetween(eq(companyOid), any(), any());
+    }
+
+    @Test
+    void getAcquisitionsSummaryComputesTotalsOverTheWholeRange() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
+        when(acquisitionRepository.findByAcquisitionDateBetween(
+                eq(CompanyOid.of("resolved-company")), any(), any())).thenReturn(List.of());
+
+        AcquisitionResponse expense = new AcquisitionResponse();
+        expense.setProductName("Fuel");
+        expense.setRealCost(100.0);
+        AcquisitionResponse investment = new AcquisitionResponse();
+        investment.setProductName("Unknown");
+        investment.setRealCost(40.0);
+        when(acquisitionMapper.toResponseList(any(), any(), any())).thenReturn(List.of(expense, investment));
+
+        AcquisitionSummaryResponse summary =
+                acquisitionService.getAcquisitionsSummary("param-company", null, null);
+
+        assertEquals(40.0, summary.getTotalInvestment(), 0.0001);
+        assertEquals(100.0, summary.getTotalExpenses(), 0.0001);
     }
 
     @Test
@@ -338,6 +540,17 @@ class AcquisitionServiceTest {
         verify(productInventoryHandler).applyToInventory(request, "user-1", companyOid, false);
         verify(acquisitionMapper).toEntity(
                 request, "p-1", "user-1", 10.0, companyOid, null, "uom-1");
+    }
+
+    private Acquisition acquisition(String id, LocalDateTime date) {
+        return Acquisition.builder()
+                .id(id)
+                .acquisitionTypeOid("type-1")
+                .byUserOid("user-1")
+                .quantity(1)
+                .realCost(10.0)
+                .acquisitionDate(date)
+                .build();
     }
 
     private UnitOfMeasure unitOfMeasure(String id) {

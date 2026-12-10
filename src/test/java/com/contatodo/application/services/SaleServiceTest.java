@@ -1,7 +1,10 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.cache.ReadThroughCache;
+import com.contatodo.application.cursor.CursorCodec;
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
+import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
@@ -22,6 +25,7 @@ import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.exceptions.InsufficientStockException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
@@ -32,6 +36,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -40,11 +45,18 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -92,7 +104,8 @@ class SaleServiceTest {
                 saleRepository, expenseRepository, productRepository, userRepository,
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
                 new PackConversionService(), saleMapper,
-                authenticatedUserProvider, companyService
+                authenticatedUserProvider, companyService,
+                new ReadThroughCache(new ConcurrentMapCacheManager())
         );
     }
 
@@ -373,6 +386,218 @@ class SaleServiceTest {
 
         verify(companyService).resolveReadCompanyOid("param-company");
         verify(saleRepository).findBySaleDateBetween(eq(CompanyOid.of("param-company")), any(), any());
+    }
+
+    private Sale saleForHistoryPage(String id, LocalDateTime saleDate, Double totalSalePrice) {
+        return Sale.builder()
+                .id(id)
+                .saleDate(saleDate)
+                .totalSalePrice(totalSalePrice)
+                .userOid("user-1")
+                .products(List.of(storedLine("product-1", null)))
+                .build();
+    }
+
+    private void verifyNoCursorPageQuery() {
+        verify(saleRepository, never()).findCursorPageBySaleDateBetween(
+                any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void getSalesHistoryPageRejectsSizeOutOfRange() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> saleService.getSalesHistoryPage(
+                        null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                        null, "date", "desc", null, "next", 0)
+        );
+
+        assertTrue(exception.getDetails().contains(SaleConstants.SALES_HISTORY_SIZE_INVALID));
+        verifyNoCursorPageQuery();
+    }
+
+    @Test
+    void getSalesHistoryPageRejectsInvalidSortDirectionAndNavigation() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> saleService.getSalesHistoryPage(
+                        null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                        null, "unknown", "sideways", null, "sideways", 10)
+        );
+
+        assertTrue(exception.getDetails().contains(SaleConstants.SALES_HISTORY_SORT_INVALID));
+        assertTrue(exception.getDetails().contains(CursorConstants.DIRECTION_INVALID));
+        verifyNoCursorPageQuery();
+    }
+
+    @Test
+    void getSalesHistoryPageRejectsAMalformedCursor() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> saleService.getSalesHistoryPage(
+                        null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                        null, "date", "desc", "not-base64!!!", "next", 10)
+        );
+
+        assertTrue(exception.getDetails().contains(CursorConstants.CURSOR_INVALID));
+        verifyNoCursorPageQuery();
+    }
+
+    @Test
+    void getSalesHistoryPageRejectsACursorValueThatDoesNotMatchTheSort() {
+        String totalCursor = CursorCodec.encode("not-a-number", "s1");
+        InvalidRequestException totalException = assertThrows(
+                InvalidRequestException.class,
+                () -> saleService.getSalesHistoryPage(
+                        null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                        null, "total", "desc", totalCursor, "next", 10)
+        );
+        assertTrue(totalException.getDetails().contains(CursorConstants.CURSOR_INVALID));
+
+        String dateCursor = CursorCodec.encode("not-a-date", "s1");
+        InvalidRequestException dateException = assertThrows(
+                InvalidRequestException.class,
+                () -> saleService.getSalesHistoryPage(
+                        null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                        null, "date", "desc", dateCursor, "next", 10)
+        );
+        assertTrue(dateException.getDetails().contains(CursorConstants.CURSOR_INVALID));
+
+        verifyNoCursorPageQuery();
+    }
+
+    @Test
+    void getSalesHistoryPageDelegatesCompanyRangeFilterSortAndBuildsCursorMetadata() {
+        CompanyOid companyOid = CompanyOid.of("param-company");
+        LocalDateTime first = LocalDateTime.of(2026, 9, 10, 12, 0);
+        List<Sale> fetched = List.of(
+                saleForHistoryPage("s3", first, 300.0),
+                saleForHistoryPage("s2", first.minusMinutes(1), 200.0),
+                saleForHistoryPage("s1", first.minusMinutes(2), 100.0)
+        );
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
+        when(productRepository.findByIds(eq(companyOid), any())).thenReturn(List.of());
+        when(saleRepository.findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), eq("cafe"), eq("total"), eq(false),
+                isNull(), isNull(), isNull(), eq(3), eq(true)))
+                .thenReturn(fetched);
+        when(saleMapper.toResponseListWithDetails(any(), any(), any()))
+                .thenReturn(List.of(new SaleResponse(), new SaleResponse()));
+
+        CursorPageResponse<SaleResponse> response = saleService.getSalesHistoryPage(
+                "param-company", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                " Cafe ", "total", "desc", null, "next", 2);
+
+        verify(companyService).resolveReadCompanyOid("param-company");
+        verify(saleRepository).findCursorPageBySaleDateBetween(
+                eq(companyOid),
+                eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
+                eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59)),
+                eq("cafe"),
+                eq("total"),
+                eq(false),
+                isNull(),
+                isNull(),
+                isNull(),
+                eq(3),
+                eq(true)
+        );
+        assertEquals(2, response.getContent().size());
+        assertEquals(2, response.getSize());
+        assertTrue(response.isHasNext());
+        assertFalse(response.isHasPrevious());
+        assertNotNull(response.getNextCursor());
+        assertNull(response.getPreviousCursor());
+    }
+
+    @Test
+    void getSalesHistoryPageMovesBackwardsFromTheDecodedDateCursor() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        LocalDateTime boundary = LocalDateTime.of(2026, 9, 10, 12, 0);
+        String cursor = CursorCodec.encode(boundary.toString(), "s5");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(productRepository.findByIds(eq(companyOid), any())).thenReturn(List.of());
+        when(saleRepository.findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), any(), eq("date"), eq(false),
+                isNull(), eq(boundary), eq("s5"), eq(3), eq(false)))
+                .thenReturn(List.of(
+                        saleForHistoryPage("s6", boundary.plusMinutes(1), 60.0),
+                        saleForHistoryPage("s7", boundary.plusMinutes(2), 70.0)
+                ));
+        when(saleMapper.toResponseListWithDetails(any(), any(), any()))
+                .thenReturn(List.of(new SaleResponse(), new SaleResponse()));
+
+        CursorPageResponse<SaleResponse> response = saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                null, "date", "desc", cursor, "previous", 2);
+
+        assertTrue(response.isHasNext());
+        assertFalse(response.isHasPrevious());
+        assertNotNull(response.getNextCursor());
+        assertNull(response.getPreviousCursor());
+        verify(saleRepository).findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), any(), eq("date"), eq(false),
+                isNull(), eq(boundary), eq("s5"), eq(3), eq(false));
+    }
+
+    @Test
+    void getSalesHistoryPageDecodesTheTotalCursorWhenSortingByTotal() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        String cursor = CursorCodec.encode("250.5", "s9");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), any(), eq("total"), eq(true),
+                eq(250.5), isNull(), eq("s9"), eq(11), eq(true)))
+                .thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
+
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                null, "total", "asc", cursor, "next", 10);
+
+        verify(saleRepository).findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), any(), eq("total"), eq(true),
+                eq(250.5), isNull(), eq("s9"), eq(11), eq(true));
+    }
+
+    @Test
+    void getSalesHistoryPageServesRepeatedIdenticalReadsFromCache() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
+
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                " Cafe ", "date", "asc", null, "next", 10);
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                "cafe", "date", "asc", null, "next", 10);
+
+        verify(saleRepository, times(1)).findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void getSalesHistoryPagePropagatesAnUnresolvableCompany() {
+        when(companyService.resolveReadCompanyOid(any())).thenThrow(
+                new ResourceNotFoundException(AuthConstants.COMPANY_CONTEXT_REQUIRED)
+        );
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> saleService.getSalesHistoryPage(
+                        null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                        null, null, null, null, null, 10)
+        );
+
+        assertEquals(AuthConstants.COMPANY_CONTEXT_REQUIRED, exception.getMessage());
+        verifyNoCursorPageQuery();
     }
 
     @Test
@@ -810,6 +1035,54 @@ class SaleServiceTest {
                 eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
                 eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59))
         );
+    }
+
+    @Test
+    void getHistorySummaryServesRepeatedIdenticalReadsFromCache() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any())).thenReturn(List.of());
+        when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
+                .thenReturn(List.of());
+
+        saleService.getHistorySummary(null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
+        saleService.getHistorySummary(null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
+
+        verify(saleRepository, times(1)).findBySaleDateBetween(eq(companyOid), any(), any());
+        verify(expenseRepository, times(1))
+                .findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any());
+    }
+
+    @Test
+    void createSaleInvalidatesTheCachedHistorySummaryOfItsCompany() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(companyService.resolveRequiredCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any()))
+                .thenReturn(List.of(saleWithTotals(8.0, 20.0)));
+        when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
+                .thenReturn(List.of());
+
+        SaleHistorySummaryResponse first = saleService.getHistorySummary(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
+        assertEquals(20.0, first.getTotalRevenue());
+
+        stubAuthenticatedContext();
+        when(productRepository.findByIdAndCompany(companyOid, "product-1"))
+                .thenReturn(Optional.of(productWithStock(5)));
+        stubValidUnit();
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        saleService.createSale(saleRequest(40.0));
+
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any()))
+                .thenReturn(List.of(saleWithTotals(8.0, 20.0), saleWithTotals(6.0, 12.0)));
+        SaleHistorySummaryResponse refreshed = saleService.getHistorySummary(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
+
+        assertEquals(32.0, refreshed.getTotalRevenue());
     }
 
     @Test

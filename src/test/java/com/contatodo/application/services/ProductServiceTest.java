@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.cache.ReadThroughCache;
 import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
@@ -13,6 +14,7 @@ import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.PageResult;
 import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductRepository;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 
 import java.util.List;
 import java.util.Map;
@@ -37,10 +40,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -83,7 +89,8 @@ class ProductServiceTest {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
         productService = new ProductService(
                 productRepository, userRepository, unitOfMeasureRepository, branchRepository, unitOfMeasureValidator,
-                productValidator, productMapper, authenticatedUserProvider, companyService
+                productValidator, productMapper, authenticatedUserProvider, companyService,
+                new ReadThroughCache(new ConcurrentMapCacheManager())
         );
     }
 
@@ -341,15 +348,160 @@ class ProductServiceTest {
     }
 
     @Test
+    void getProductsPageDelegatesParamsAndMapsPaginationMetadata() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
+        when(productRepository.findPage(
+                eq(CompanyOid.of("resolved-company")), eq("cafe"), eq("price"), eq(false), eq(1), eq(10)))
+                .thenReturn(new PageResult<>(List.of(), 25, 1, 10));
+        when(productMapper.toResponseList(any())).thenReturn(List.of());
+
+        var page = productService.getProductsPage("param-company", "cafe", "price", "desc", 1, 10);
+
+        assertEquals(1, page.getPage());
+        assertEquals(10, page.getSize());
+        assertEquals(25, page.getTotalElements());
+        assertEquals(3, page.getTotalPages());
+        verify(productRepository).findPage(
+                eq(CompanyOid.of("resolved-company")), eq("cafe"), eq("price"), eq(false), eq(1), eq(10));
+    }
+
+    @Test
+    void getProductsPageServesRepeatedIdenticalReadsFromCache() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(productRepository.findPage(eq(companyOid), any(), any(), anyBoolean(), anyInt(), anyInt()))
+                .thenReturn(new PageResult<>(List.of(), 0, 0, 10));
+        when(productMapper.toResponseList(any())).thenReturn(List.of());
+
+        productService.getProductsPage(null, " Cafe ", "name", "asc", 0, 10);
+        productService.getProductsPage(null, "cafe", "name", "asc", 0, 10);
+
+        verify(productRepository, times(1)).findPage(
+                eq(companyOid), eq("cafe"), eq("name"), eq(true), eq(0), eq(10));
+    }
+
+    @Test
+    void updateProductInvalidatesTheCachedProductsPageOfItsCompany() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        Product existing = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .stock(5)
+                .code("42")
+                .companyOid(companyOid)
+                .byUserOid("creator-1")
+                .build();
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(productRepository.findPage(eq(companyOid), any(), any(), anyBoolean(), anyInt(), anyInt()))
+                .thenReturn(new PageResult<>(List.of(), 0, 0, 10));
+        when(productMapper.toResponseList(any())).thenReturn(List.of());
+
+        productService.getProductsPage(null, null, null, null, 0, 10);
+
+        when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
+        when(productMapper.applyUpdate(any(), any(), eq("editor-1"), nullable(List.class))).thenReturn(existing);
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productMapper.toResponse(any())).thenReturn(new com.contatodo.application.dto.response.ProductResponse());
+
+        productService.updateProduct("p-1", new UpdateProductRequest());
+        productService.getProductsPage(null, null, null, null, 0, 10);
+
+        verify(productRepository, times(2)).findPage(
+                eq(companyOid), any(), any(), anyBoolean(), anyInt(), anyInt());
+    }
+
+    @Test
+    void getProductsPageDefaultsToNameAscending() {
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(CompanyOid.of("claim-company"));
+        when(productRepository.findPage(any(), eq(""), eq("name"), eq(true), eq(0), eq(10)))
+                .thenReturn(new PageResult<>(List.of(), 0, 0, 10));
+        when(productMapper.toResponseList(any())).thenReturn(List.of());
+
+        productService.getProductsPage(null, null, null, null, 0, 10);
+
+        verify(productRepository).findPage(any(), eq(""), eq("name"), eq(true), eq(0), eq(10));
+    }
+
+    @Test
+    void getProductsPageRejectsInvalidPageAndSize() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.getProductsPage(null, null, "name", "asc", -1, 10)
+        );
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_PAGE_INVALID));
+        verify(productRepository, never()).findPage(any(), any(), any(), anyBoolean(), anyInt(), anyInt());
+    }
+
+    @Test
+    void getProductsPageRejectsOversizedPage() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.getProductsPage(null, null, "name", "asc", 0, ProductConstants.PRODUCT_PAGE_MAX_SIZE + 1)
+        );
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_PAGE_INVALID));
+    }
+
+    @Test
+    void getProductsPageRejectsUnknownSortField() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.getProductsPage(null, null, "weight", "asc", 0, 10)
+        );
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_SORT_INVALID));
+        verify(productRepository, never()).findPage(any(), any(), any(), anyBoolean(), anyInt(), anyInt());
+    }
+
+    @Test
+    void getProductsPageRejectsUnknownSortDirection() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.getProductsPage(null, null, "name", "sideways", 0, 10)
+        );
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_SORT_INVALID));
+    }
+
+    @Test
     void getProductsByNameDelegatesCompanyResolutionAndQueriesWithTheResult() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
-        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"))).thenReturn(java.util.List.of());
+        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull()))
+                .thenReturn(java.util.List.of());
         when(productMapper.toResponseList(any())).thenReturn(java.util.List.of());
 
-        productService.getProductsByName("param-company", "Cafe");
+        productService.getProductsByName("param-company", "Cafe", null);
 
         verify(companyService).resolveReadCompanyOid("param-company");
-        verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"));
+        verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull());
+    }
+
+    @Test
+    void getProductsByNamePassesTheLimitToTheRepository() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
+        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), eq(3)))
+                .thenReturn(java.util.List.of());
+        when(productMapper.toResponseList(any())).thenReturn(java.util.List.of());
+
+        productService.getProductsByName("param-company", "Cafe", 3);
+
+        verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), eq(3));
+    }
+
+    @Test
+    void getProductsByNameRejectsLimitsOutOfRange() {
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.getProductsByName(null, "Cafe", 0)
+        );
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_NAME_SEARCH_LIMIT_INVALID));
+
+        InvalidRequestException tooLarge = assertThrows(
+                InvalidRequestException.class,
+                () -> productService.getProductsByName(
+                        null, "Cafe", ProductConstants.PRODUCT_NAME_SEARCH_MAX_LIMIT + 1)
+        );
+        assertTrue(tooLarge.getDetails().contains(ProductConstants.PRODUCT_NAME_SEARCH_LIMIT_INVALID));
+
+        verify(productRepository, never()).findByName(any(), any(), any());
     }
 
     @Test

@@ -1,0 +1,177 @@
+package com.contatodo.adapters.outbound.persistence.adapter;
+
+import com.contatodo.adapters.outbound.persistence.document.SaleDocument;
+import com.contatodo.adapters.outbound.persistence.mapper.SalePersistenceMapper;
+import com.contatodo.adapters.outbound.persistence.repository.SaleMongoRepository;
+import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SaleProduct;
+import com.contatodo.domain.model.CompanyOid;
+import org.bson.BsonRegularExpression;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests for the keyset sales history lookup of
+ * {@link SaleRepositoryAdapter}.
+ */
+@ExtendWith(MockitoExtension.class)
+class SaleRepositoryAdapterTest {
+
+    @Mock
+    private SaleMongoRepository saleMongoRepository;
+
+    @Mock
+    private SalePersistenceMapper persistenceMapper;
+
+    @Mock
+    private MongoTemplate mongoTemplate;
+
+    @InjectMocks
+    private SaleRepositoryAdapter adapter;
+
+    private final LocalDateTime start = LocalDateTime.of(2026, 9, 1, 0, 0, 0);
+    private final LocalDateTime end = LocalDateTime.of(2026, 9, 30, 23, 59, 59);
+
+    @Test
+    void findCursorPageScopesByCompanyAppliesDateRangeAndCombinesNameWithCursor() {
+        SaleDocument document = new SaleDocument();
+        document.setId("s1");
+        Sale sale = Sale.builder()
+                .products(List.of(SaleProduct.builder()
+                        .productOid("p1")
+                        .productName("Ceviche")
+                        .quantity(1)
+                        .partialPrice(18.0)
+                        .build()))
+                .userOid("user-1")
+                .build();
+
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of(document));
+        when(persistenceMapper.toEntity(document)).thenReturn(sale);
+
+        List<Sale> result = adapter.findCursorPageBySaleDateBetween(
+                CompanyOid.of("company-1"), start, end, "  ceviche  ", "total", false,
+                120.0, null, "s1", 11, true);
+
+        assertEquals(List.of(sale), result);
+
+        Query findQuery = captureQuery();
+        assertEquals("company-1", findQuery.getQueryObject().get("companyOid"));
+        Document dateRange = (Document) findQuery.getQueryObject().get("saleDate");
+        assertEquals(start, dateRange.get("$gte"));
+        assertEquals(end, dateRange.get("$lte"));
+
+        List<?> combined = (List<?>) findQuery.getQueryObject().get("$and");
+        assertEquals(2, combined.size());
+        assertTrue(containsKey(findQuery.getQueryObject(), "products.productName"));
+        assertTrue(containsKey(findQuery.getQueryObject(), "productName"));
+        assertTrue(regexPatterns(findQuery.getQueryObject()).contains(Pattern.quote("ceviche")));
+        assertTrue(containsKey(findQuery.getQueryObject(), "totalSalePrice"));
+
+        assertEquals(11, findQuery.getLimit());
+        assertEquals(-1, findQuery.getSortObject().get("totalSalePrice"));
+        assertEquals(-1, findQuery.getSortObject().get("_id"));
+    }
+
+    @Test
+    void findCursorPageOmitsNameFilterAndSortsByDateDescendingByDefault() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findCursorPageBySaleDateBetween(
+                CompanyOid.of("company-1"), start, end, "   ", "date", false, null, null, null, 6, true);
+
+        Query findQuery = captureQuery();
+        assertFalse(findQuery.getQueryObject().containsKey("$and"));
+        assertFalse(findQuery.getQueryObject().containsKey("$or"));
+        assertEquals(6, findQuery.getLimit());
+        assertEquals(-1, findQuery.getSortObject().get("saleDate"));
+        assertEquals(-1, findQuery.getSortObject().get("_id"));
+    }
+
+    @Test
+    void findCursorPageSortsByDateAscendingWhenRequested() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findCursorPageBySaleDateBetween(
+                null, start, end, null, "date", true, null, null, null, 10, true);
+
+        Query findQuery = captureQuery();
+        assertTrue(findQuery.getQueryObject().containsKey("companyOid"));
+        assertEquals(1, findQuery.getSortObject().get("saleDate"));
+        assertEquals(1, findQuery.getSortObject().get("_id"));
+    }
+
+    @Test
+    void findCursorPageQueriesBackwardsInReverseOrder() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+        LocalDateTime boundary = LocalDateTime.of(2026, 9, 15, 12, 0, 0);
+
+        adapter.findCursorPageBySaleDateBetween(
+                CompanyOid.of("company-1"), start, end, null, "date", false,
+                null, boundary, "s1", 11, false);
+
+        Query findQuery = captureQuery();
+        assertTrue(containsKey(findQuery.getQueryObject(), "$gt"));
+        assertEquals(1, findQuery.getSortObject().get("saleDate"));
+        assertEquals(1, findQuery.getSortObject().get("_id"));
+        assertEquals(11, findQuery.getLimit());
+    }
+
+    private Query captureQuery() {
+        ArgumentCaptor<Query> captor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).find(captor.capture(), eq(SaleDocument.class));
+        return captor.getValue();
+    }
+
+    private boolean containsKey(Object node, String key) {
+        if (node instanceof Document document) {
+            if (document.containsKey(key)) {
+                return true;
+            }
+            return document.values().stream().anyMatch(value -> containsKey(value, key));
+        }
+        if (node instanceof List<?> list) {
+            return list.stream().anyMatch(value -> containsKey(value, key));
+        }
+        return false;
+    }
+
+    private List<String> regexPatterns(Object node) {
+        List<String> patterns = new ArrayList<>();
+        collectRegexPatterns(node, patterns);
+        return patterns;
+    }
+
+    private void collectRegexPatterns(Object node, List<String> patterns) {
+        if (node instanceof Document document) {
+            document.values().forEach(value -> collectRegexPatterns(value, patterns));
+        } else if (node instanceof List<?> list) {
+            list.forEach(value -> collectRegexPatterns(value, patterns));
+        } else if (node instanceof BsonRegularExpression regex) {
+            patterns.add(regex.getPattern());
+        } else if (node instanceof Pattern pattern) {
+            patterns.add(pattern.pattern());
+        }
+    }
+}

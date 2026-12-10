@@ -1,7 +1,12 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.cache.CompanyCacheKey;
+import com.contatodo.application.cache.ReadThroughCache;
+import com.contatodo.application.cursor.CursorCodec;
+import com.contatodo.application.cursor.CursorPageAssembler;
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
+import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
@@ -21,13 +26,18 @@ import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
+import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.constants.SaleConstants;
+import com.contatodo.shared.constants.ProductConstants;
+import com.contatodo.shared.constants.ResponseConstants;
+import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import com.contatodo.shared.utils.DateUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +65,7 @@ public class SaleService {
     private final SaleMapper saleMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
+    private final ReadThroughCache readThroughCache;
 
     /**
      * Creates a sale service.
@@ -70,6 +81,7 @@ public class SaleService {
      * @param saleMapper Sale mapper.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
+     * @param readThroughCache Cache used by the paginated reads and the summary.
      */
     public SaleService(
             SaleRepository saleRepository,
@@ -82,7 +94,8 @@ public class SaleService {
             PackConversionService packConversionService,
             SaleMapper saleMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
-            CompanyService companyService
+            CompanyService companyService,
+            ReadThroughCache readThroughCache
     ) {
         this.saleRepository = saleRepository;
         this.expenseRepository = expenseRepository;
@@ -95,6 +108,7 @@ public class SaleService {
         this.saleMapper = saleMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
+        this.readThroughCache = readThroughCache;
     }
 
     /**
@@ -141,6 +155,7 @@ public class SaleService {
 
         preparedSale.updatedProducts().forEach(productRepository::save);
         Sale savedSale = saleRepository.save(sale);
+        evictSaleViews(companyOid);
         return saleMapper.toResponse(savedSale);
     }
 
@@ -181,12 +196,256 @@ public class SaleService {
     }
 
     /**
+     * Retrieves one cursor page of sales by date range with an optional product name filter.
+     *
+     * <p>The same date range and company of {@link #getSalesByDateRange} are
+     * applied, but only the requested page is returned. The product filter
+     * matches any line whose product name contains the term, ignoring case.
+     * Navigation is keyset based: {@code cursor} is the opaque boundary sent
+     * back by a previous response and {@code direction} selects whether the
+     * page moves forward or backward, so no page offset is ever skipped over.
+     * Invalid parameters are rejected instead of silently falling back to
+     * defaults. Identical reads are served from the cache until a sale is
+     * registered or the hourly expiry is reached.</p>
+     *
+     * @param requestedCompanyOid Company identifier from the request, used when the session has none.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @param productName Optional product name fragment to filter by.
+     * @param sortBy Sort field: {@code date} or {@code total}.
+     * @param sortDirection Sort direction: {@code asc} or {@code desc}.
+     * @param cursor Opaque boundary cursor, null for the first page.
+     * @param direction Navigation direction: {@code next} or {@code previous}.
+     * @param size Page size.
+     * @return Cursor page of sale responses.
+     */
+    public CursorPageResponse<SaleResponse> getSalesHistoryPage(
+            String requestedCompanyOid,
+            LocalDate startDate,
+            LocalDate endDate,
+            String productName,
+            String sortBy,
+            String sortDirection,
+            String cursor,
+            String direction,
+            int size
+    ) {
+        String normalizedDirection = normalizeDirection(direction);
+        validateHistoryPageParams(size, sortBy, sortDirection, normalizedDirection);
+        String normalizedSortBy = normalizeHistorySortBy(sortBy);
+        boolean ascending = SaleConstants.SALES_HISTORY_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection);
+        boolean forward = CursorConstants.DIRECTION_NEXT.equals(normalizedDirection);
+        CursorCodec.Parts cursorParts = decodeCursor(cursor);
+        boolean totalSort = SaleConstants.SALES_HISTORY_SORT_TOTAL.equals(normalizedSortBy);
+        Double cursorTotal = cursorParts != null && totalSort
+                ? parseCursorTotal(cursorParts.value())
+                : null;
+        LocalDateTime cursorDate = cursorParts != null && !totalSort
+                ? parseCursorDate(cursorParts.value())
+                : null;
+        String cursorId = cursorParts != null ? cursorParts.id() : null;
+
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
+        LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
+        String normalizedFilter = normalizeHistoryFilter(productName);
+        String cursorSignature = cursor != null ? cursor : "";
+        CompanyCacheKey key = CompanyCacheKey.of(
+                companyOid.value(),
+                startDateTime,
+                endDateTime,
+                normalizedFilter,
+                normalizedSortBy,
+                ascending,
+                normalizedDirection,
+                cursorSignature,
+                size
+        );
+
+        return readThroughCache.get(SaleConstants.CACHE_SALES_HISTORY_PAGE, key, () -> {
+            List<Sale> fetched = saleRepository.findCursorPageBySaleDateBetween(
+                    companyOid,
+                    startDateTime,
+                    endDateTime,
+                    normalizedFilter,
+                    normalizedSortBy,
+                    ascending,
+                    cursorTotal,
+                    cursorDate,
+                    cursorId,
+                    size + 1,
+                    forward
+            );
+            CursorPageAssembler.Assembly<Sale> assembly = CursorPageAssembler.assemble(
+                    fetched,
+                    size,
+                    forward,
+                    cursorId != null,
+                    sale -> cursorOf(sale, totalSort)
+            );
+
+            return new CursorPageResponse<>(
+                    toResponses(companyOid, assembly.content()),
+                    size,
+                    assembly.hasNext(),
+                    assembly.hasPrevious(),
+                    assembly.nextCursor(),
+                    assembly.previousCursor()
+            );
+        });
+    }
+
+    /**
+     * Builds the opaque cursor of a sale for the configured sort field.
+     *
+     * @param sale Boundary sale.
+     * @param totalSort Whether the list is sorted by total instead of date.
+     * @return Cursor carrying the sort value and the identifier.
+     */
+    private String cursorOf(Sale sale, boolean totalSort) {
+        String value = totalSort
+                ? String.valueOf(valueOrZero(sale.getTotalSalePrice()))
+                : (sale.getSaleDate() != null ? sale.getSaleDate() : LocalDateTime.now()).toString();
+        return CursorCodec.encode(value, sale.getId());
+    }
+
+    /**
+     * Normalizes the navigation direction, defaulting to forward.
+     *
+     * @param direction Requested direction, may be null or blank.
+     * @return Canonical lowercase direction.
+     */
+    private String normalizeDirection(String direction) {
+        return direction == null || direction.isBlank()
+                ? CursorConstants.DIRECTION_NEXT
+                : direction.toLowerCase();
+    }
+
+    /**
+     * Decodes an opaque cursor.
+     *
+     * @param cursor Cursor supplied by the caller, may be null or blank.
+     * @return Decoded parts, or null for the first page.
+     * @throws InvalidRequestException when the cursor is present but malformed.
+     */
+    private CursorCodec.Parts decodeCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) {
+            return null;
+        }
+        return CursorCodec.decode(cursor).orElseThrow(this::invalidCursor);
+    }
+
+    /**
+     * Parses the total carried by a sales cursor.
+     *
+     * @param value Raw cursor value.
+     * @return Parsed total.
+     * @throws InvalidRequestException when the value is not a number.
+     */
+    private Double parseCursorTotal(String value) {
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException exception) {
+            throw invalidCursor();
+        }
+    }
+
+    /**
+     * Parses the date carried by a sales cursor.
+     *
+     * @param value Raw cursor value.
+     * @return Parsed date.
+     * @throws InvalidRequestException when the value is not a valid timestamp.
+     */
+    private LocalDateTime parseCursorDate(String value) {
+        try {
+            return LocalDateTime.parse(value);
+        } catch (DateTimeParseException exception) {
+            throw invalidCursor();
+        }
+    }
+
+    private InvalidRequestException invalidCursor() {
+        return new InvalidRequestException(
+                ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                List.of(CursorConstants.CURSOR_INVALID)
+        );
+    }
+
+    /**
+     * Validates the pagination and sorting parameters of the sales history page.
+     *
+     * @param size Page size.
+     * @param sortBy Sort field.
+     * @param sortDirection Sort direction.
+     * @param direction Navigation direction.
+     */
+    private void validateHistoryPageParams(int size, String sortBy, String sortDirection, String direction) {
+        List<String> errors = new ArrayList<>();
+        if (size < 1 || size > SaleConstants.SALES_HISTORY_PAGE_MAX_SIZE) {
+            errors.add(SaleConstants.SALES_HISTORY_SIZE_INVALID);
+        }
+        if (sortBy != null && !isAllowedHistorySortBy(sortBy)) {
+            errors.add(SaleConstants.SALES_HISTORY_SORT_INVALID);
+        }
+        if (sortDirection != null
+                && !SaleConstants.SALES_HISTORY_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection)
+                && !SaleConstants.SALES_HISTORY_SORT_DIRECTION_DESC.equalsIgnoreCase(sortDirection)) {
+            errors.add(SaleConstants.SALES_HISTORY_SORT_INVALID);
+        }
+        if (!CursorConstants.DIRECTION_NEXT.equals(direction)
+                && !CursorConstants.DIRECTION_PREVIOUS.equals(direction)) {
+            errors.add(CursorConstants.DIRECTION_INVALID);
+        }
+        if (!errors.isEmpty()) {
+            throw new InvalidRequestException(ResponseConstants.VALIDATION_ERROR_MESSAGE, errors);
+        }
+    }
+
+    /**
+     * Checks whether a sort field is part of the sales history whitelist.
+     *
+     * @param sortBy Sort field supplied by the caller.
+     * @return True when the field is allowed.
+     */
+    private boolean isAllowedHistorySortBy(String sortBy) {
+        return SaleConstants.SALES_HISTORY_SORT_DATE.equalsIgnoreCase(sortBy)
+                || SaleConstants.SALES_HISTORY_SORT_TOTAL.equalsIgnoreCase(sortBy);
+    }
+
+    /**
+     * Normalizes the sales history sort field to its canonical lowercase value.
+     *
+     * @param sortBy Sort field supplied by the caller, may be null.
+     * @return Canonical sort field, {@code date} when absent.
+     */
+    private String normalizeHistorySortBy(String sortBy) {
+        if (sortBy == null) {
+            return SaleConstants.SALES_HISTORY_SORT_DATE;
+        }
+        return sortBy.toLowerCase();
+    }
+
+    /**
+     * Normalizes the optional product filter so equivalent filters share the
+     * same cache entry; the repository matches the term ignoring case.
+     *
+     * @param productName Product name fragment, may be null.
+     * @return Trimmed lowercase fragment, empty when absent.
+     */
+    private String normalizeHistoryFilter(String productName) {
+        return productName == null ? "" : productName.trim().toLowerCase();
+    }
+
+    /**
      * Computes the aggregated metrics of the sales history summary.
      *
      * <p>The same company and date range used by the history are applied to the
      * sales and the expenses, so the summary always matches the listed sales.
      * Gross profit is the revenue minus the real cost of the products sold and
-     * net profit is the gross profit minus the expenses of the range.</p>
+     * net profit is the gross profit minus the expenses of the range. Identical
+     * ranges are served from the cache until a sale or an expense is registered
+     * or the hourly expiry is reached.</p>
      *
      * @param requestedCompanyOid Company identifier from the request, used when the session has none.
      * @param startDate Start date.
@@ -201,7 +460,28 @@ public class SaleService {
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
+        CompanyCacheKey key = CompanyCacheKey.of(companyOid.value(), startDateTime, endDateTime);
 
+        return readThroughCache.get(
+                SaleConstants.CACHE_SALES_HISTORY_SUMMARY,
+                key,
+                () -> summarizeSales(companyOid, startDateTime, endDateTime)
+        );
+    }
+
+    /**
+     * Computes the totals, gross profit and net profit of the given range.
+     *
+     * @param companyOid Owning company.
+     * @param startDateTime Effective start of the range.
+     * @param endDateTime Effective end of the range.
+     * @return Summary of the range.
+     */
+    private SaleHistorySummaryResponse summarizeSales(
+            CompanyOid companyOid,
+            LocalDateTime startDateTime,
+            LocalDateTime endDateTime
+    ) {
         List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime);
         List<Expense> expenses = expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(
                 companyOid,
@@ -226,6 +506,21 @@ public class SaleService {
                 totalExpenses.toDouble(),
                 netProfit.toDouble()
         );
+    }
+
+    /**
+     * Invalidates the cached views affected by a registered sale.
+     *
+     * <p>The sale changes the history and its summary, and also the stock shown
+     * by the products list.</p>
+     *
+     * @param companyOid Owning company of the sale.
+     */
+    private void evictSaleViews(CompanyOid companyOid) {
+        String companyKey = companyOid.value();
+        readThroughCache.evictCompany(SaleConstants.CACHE_SALES_HISTORY_PAGE, companyKey);
+        readThroughCache.evictCompany(SaleConstants.CACHE_SALES_HISTORY_SUMMARY, companyKey);
+        readThroughCache.evictCompany(ProductConstants.CACHE_PRODUCTS_PAGE, companyKey);
     }
 
     /**

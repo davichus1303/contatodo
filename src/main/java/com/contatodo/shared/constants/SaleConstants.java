@@ -21,6 +21,17 @@ public final class SaleConstants {
     public static final String SALE_UNIT_OF_MEASURE_REQUIRED = "Unit of measure is required.";
     public static final String SALE_PARTIAL_PRICE_REQUIRED = "Partial sale price is required.";
     public static final String SALE_PACK_SIZE_REQUIRED = "Product pack size is required to sell a pack quantity.";
+    public static final String SALES_HISTORY_PAGE_DEFAULT_SIZE = "10";
+    public static final int SALES_HISTORY_PAGE_MAX_SIZE = 100;
+    public static final String SALES_HISTORY_SIZE_INVALID = "Size must be between 1 and "
+            + SALES_HISTORY_PAGE_MAX_SIZE + ".";
+    public static final String SALES_HISTORY_SORT_INVALID = "Sort field must be one of: date, total.";
+    public static final String SALES_HISTORY_SORT_DATE = "date";
+    public static final String SALES_HISTORY_SORT_TOTAL = "total";
+    public static final String SALES_HISTORY_SORT_DIRECTION_ASC = "asc";
+    public static final String SALES_HISTORY_SORT_DIRECTION_DESC = "desc";
+    public static final String CACHE_SALES_HISTORY_PAGE = "salesHistoryPage";
+    public static final String CACHE_SALES_HISTORY_SUMMARY = "salesHistorySummary";
 
     private SaleConstants() {
     }
