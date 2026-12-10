@@ -519,6 +519,7 @@ public class AcquisitionService {
         CreateExpenseRequest expenseRequest = new CreateExpenseRequest();
         expenseRequest.setAcquisitionOid(savedAcquisition.getId());
         expenseRequest.setAcquisitionTypeOid(acquisitionType.getId());
+        expenseRequest.setCompanyOid(companyOid != null ? companyOid.value() : null);
         expenseRequest.setName(request.getProductName());
         expenseRequest.setUnitOfMeasure(request.getUnitOfMeasure());
         expenseRequest.setQuantity(request.getQuantity() != null ? request.getQuantity() : 1);

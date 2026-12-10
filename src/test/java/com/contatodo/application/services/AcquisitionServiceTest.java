@@ -366,6 +366,7 @@ class AcquisitionServiceTest {
         ArgumentCaptor<CreateExpenseRequest> captor = ArgumentCaptor.forClass(CreateExpenseRequest.class);
         verify(expenseService).createExpense(captor.capture());
         assertEquals("uom-1", captor.getValue().getUnitOfMeasure());
+        assertEquals("company-1", captor.getValue().getCompanyOid());
     }
 
     @Test
