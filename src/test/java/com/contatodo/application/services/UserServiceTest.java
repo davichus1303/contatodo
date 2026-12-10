@@ -4,10 +4,12 @@ import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.dto.response.LoginResponse;
 import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.application.dto.response.UserResponse;
+import com.contatodo.application.mapper.BranchMapper;
 import com.contatodo.application.mapper.CompanyMapper;
 import com.contatodo.application.mapper.RoleMapper;
 import com.contatodo.application.mapper.UserMapper;
@@ -17,15 +19,18 @@ import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.CompanyOidValidator;
 import com.contatodo.application.port.TokenProvider;
 import com.contatodo.application.validators.UserValidator;
+import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.entities.Company;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ModulePermissionAction;
+import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.CompanyRepository;
 import com.contatodo.domain.repositories.RoleRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.BranchConstants;
 import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.UserConstants;
 import com.contatodo.shared.exceptions.AccessDeniedException;
@@ -53,6 +58,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -74,6 +80,9 @@ class UserServiceTest {
     private CompanyRepository companyRepository;
 
     @Mock
+    private BranchRepository branchRepository;
+
+    @Mock
     private UserValidator userValidator;
 
     @Mock
@@ -81,6 +90,9 @@ class UserServiceTest {
 
     @Mock
     private CompanyMapper companyMapper;
+
+    @Mock
+    private BranchMapper branchMapper;
 
     @Mock
     private RoleMapper roleMapper;
@@ -108,7 +120,7 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         userService = new UserService(
-                userRepository, roleRepository, companyRepository, new CompanyOidValidator(companyRepository), userValidator, userMapper, roleMapper, companyMapper, passwordEncoder, tokenProvider, companyContextProvider, authenticatedUserProvider, companyService, modulePermissionChecker);
+                userRepository, roleRepository, companyRepository, branchRepository, new CompanyOidValidator(companyRepository), userValidator, userMapper, roleMapper, companyMapper, branchMapper, passwordEncoder, tokenProvider, companyContextProvider, authenticatedUserProvider, companyService, modulePermissionChecker);
     }
 
     private CreateUserRequest createRequest(String email) {
@@ -165,6 +177,16 @@ class UserServiceTest {
         response.setId(id);
         response.setName(name);
         return response;
+    }
+
+    private Branch branch(String id, String name) {
+        return Branch.builder().id(id).name(name).build();
+    }
+
+    private BranchResponse branchRequest(String oid) {
+        BranchResponse branch = new BranchResponse();
+        branch.setOid(oid);
+        return branch;
     }
 
     @Test
@@ -418,7 +440,7 @@ class UserServiceTest {
         when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(activeUser()));
         when(passwordEncoder.matches("secret123", "hashed")).thenReturn(true);
         when(tokenProvider.generateToken(eq("david@example.com"), any())).thenReturn("jwt-token");
-        when(userMapper.toResponse(any(), any(), any())).thenReturn(new UserResponse());
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
 
         LoginResponse response = userService.login(request);
 
@@ -439,7 +461,7 @@ class UserServiceTest {
         when(roleRepository.findById("role-root")).thenReturn(Optional.of(role("role-root", AuthConstants.ROOT_ROLE_NAME)));
         when(roleMapper.toResponse(any())).thenReturn(roleResponse("role-root", AuthConstants.ROOT_ROLE_NAME));
         when(companyRepository.findById("company-home")).thenReturn(Optional.empty());
-        when(userMapper.toResponse(any(), any(), any())).thenReturn(new UserResponse());
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
 
         userService.login(request);
 
@@ -462,7 +484,7 @@ class UserServiceTest {
         when(companyRepository.findById("company-1")).thenReturn(Optional.of(
                 Company.builder().id("company-1").name("VichoBox").isActive(true).isDeleted(false).build()
         ));
-        when(userMapper.toResponse(any(), any(), any())).thenReturn(new UserResponse());
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
 
         userService.login(request);
 
@@ -552,7 +574,7 @@ class UserServiceTest {
     void getAllUsersScopesTheReadToTheResolvedCompany() {
         when(companyService.resolveReadCompanyOid("company-2")).thenReturn(CompanyOid.of("company-2"));
         when(userRepository.findAllActive(CompanyOid.of("company-2"))).thenReturn(List.of());
-        when(userMapper.toResponseList(anyList(), anyMap(), anyMap())).thenReturn(List.of());
+        when(userMapper.toResponseList(anyList(), anyMap(), anyMap(), anyMap())).thenReturn(List.of());
 
         List<UserResponse> response = userService.getAllUsers("company-2");
 
@@ -582,7 +604,7 @@ class UserServiceTest {
         when(companyRepository.findById("company-1")).thenReturn(Optional.of(
                 Company.builder().id("company-1").name("VichoBox").isActive(true).isDeleted(false).build()
         ));
-        when(userMapper.toResponseList(anyList(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
+        when(userMapper.toResponseList(anyList(), anyMap(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
 
         List<UserResponse> response = userService.getContactCandidates();
 
@@ -601,7 +623,7 @@ class UserServiceTest {
         when(companyRepository.findById("company-1")).thenReturn(Optional.of(
                 Company.builder().id("company-1").name("VichoBox").isActive(true).isDeleted(false).build()
         ));
-        when(userMapper.toResponseList(anyList(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
+        when(userMapper.toResponseList(anyList(), anyMap(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
 
         List<UserResponse> response = userService.getAllUsers("company-1");
 
@@ -609,7 +631,7 @@ class UserServiceTest {
         verify(userRepository).findAllActive(CompanyOid.of("company-1"));
         verify(roleRepository).findById("role-1");
         verify(companyRepository).findById("company-1");
-        verify(userMapper).toResponseList(anyList(), anyMap(), anyMap());
+        verify(userMapper).toResponseList(anyList(), anyMap(), anyMap(), anyMap());
     }
 
     @Test
@@ -619,12 +641,12 @@ class UserServiceTest {
         when(companyService.resolveReadCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(userRepository.findAllActive(CompanyOid.of("company-1"))).thenReturn(List.of(user));
         when(roleRepository.findById("role-1")).thenThrow(new RuntimeException("boom"));
-        when(userMapper.toResponseList(anyList(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
+        when(userMapper.toResponseList(anyList(), anyMap(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
 
         List<UserResponse> response = userService.getAllUsers("company-1");
 
         assertEquals(1, response.size());
-        verify(userMapper).toResponseList(anyList(), anyMap(), anyMap());
+        verify(userMapper).toResponseList(anyList(), anyMap(), anyMap(), anyMap());
     }
 
     @Test
@@ -634,12 +656,12 @@ class UserServiceTest {
         when(companyService.resolveReadCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(userRepository.findAllActive(CompanyOid.of("company-1"))).thenReturn(List.of(user));
         when(companyRepository.findById("company-1")).thenThrow(new RuntimeException("boom"));
-        when(userMapper.toResponseList(anyList(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
+        when(userMapper.toResponseList(anyList(), anyMap(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
 
         List<UserResponse> response = userService.getAllUsers("company-1");
 
         assertEquals(1, response.size());
-        verify(userMapper).toResponseList(anyList(), anyMap(), anyMap());
+        verify(userMapper).toResponseList(anyList(), anyMap(), anyMap(), anyMap());
     }
 
     @Test
@@ -738,7 +760,7 @@ class UserServiceTest {
     @Test
     void getCurrentUserProfileResolvesTheSessionUserWithoutModulePermission() {
         when(authenticatedUserProvider.getCurrentUser()).thenReturn(activeUser());
-        when(userMapper.toResponse(any(), any(), any())).thenReturn(new UserResponse());
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
 
         UserResponse response = userService.getCurrentUserProfile();
 
@@ -827,5 +849,185 @@ class UserServiceTest {
 
         assertThrows(ResourceNotFoundException.class, () -> userService.changePassword(request));
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void updateUserWithAValidBranchVerifiesItAndResolvesItInTheResponse() {
+        UpdateUserRequest request = new UpdateUserRequest();
+        request.setBranch(branchRequest("branch-1"));
+        User updated = User.builder()
+                .id("user-1")
+                .userName("david")
+                .email("david@example.com")
+                .password("hashed")
+                .name("David")
+                .branchOid("branch-1")
+                .build();
+
+        when(userRepository.findById("user-1")).thenReturn(Optional.of(activeUser()));
+        when(companyService.resolveCompanyOid(null)).thenReturn(null);
+        when(branchRepository.findNotDeletedById("branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Main")));
+        when(userMapper.applyUpdate(any(), any(), any(), any())).thenReturn(updated);
+        when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(branchMapper.toReferenceResponse(any())).thenReturn(branchRequest("branch-1"));
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
+
+        userService.updateUser("user-1", request);
+
+        verify(branchRepository, atLeastOnce()).findNotDeletedById("branch-1");
+        verify(userMapper).applyUpdate(any(), eq(request), any(), any());
+        verify(userMapper).toResponse(any(), any(), any(), any());
+    }
+
+    @Test
+    void updateUserWithAnUnknownBranchIsRejected() {
+        UpdateUserRequest request = new UpdateUserRequest();
+        request.setBranch(branchRequest("missing-branch"));
+
+        when(userRepository.findById("user-1")).thenReturn(Optional.of(activeUser()));
+        when(companyService.resolveCompanyOid(null)).thenReturn(null);
+        when(branchRepository.findNotDeletedById("missing-branch")).thenReturn(Optional.empty());
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> userService.updateUser("user-1", request)
+        );
+        assertEquals(BranchConstants.NOT_FOUND_ERROR, exception.getMessage());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void updateUserWithoutBranchLeavesTheBranchUntouched() {
+        UpdateUserRequest request = new UpdateUserRequest();
+
+        when(userRepository.findById("user-1")).thenReturn(Optional.of(activeUser()));
+        when(companyService.resolveCompanyOid(null)).thenReturn(null);
+        when(userMapper.applyUpdate(any(), any(), any(), any())).thenReturn(activeUser());
+        when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
+
+        userService.updateUser("user-1", request);
+
+        verify(branchRepository, never()).findNotDeletedById(any());
+    }
+
+    @Test
+    void createUserWithAValidBranchVerifiesIt() {
+        CreateUserRequest request = createRequest("new@example.com");
+        request.setBranch(branchRequest("branch-1"));
+        when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(branchRepository.findNotDeletedById("branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Main")));
+        when(passwordEncoder.encode("secret123")).thenReturn("hashed-value");
+        when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(userMapper.toEntity(any(), any(), any(), any(), anyBoolean())).thenReturn(activeUser());
+        when(userMapper.toResponse(any())).thenReturn(new UserResponse());
+
+        userService.createUser(request, Optional.empty());
+
+        verify(branchRepository).findNotDeletedById("branch-1");
+        verify(userRepository).save(any());
+    }
+
+    @Test
+    void createUserWithAnUnknownBranchIsRejected() {
+        CreateUserRequest request = createRequest("new@example.com");
+        request.setBranch(branchRequest("missing-branch"));
+        when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(branchRepository.findNotDeletedById("missing-branch")).thenReturn(Optional.empty());
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> userService.createUser(request, Optional.empty())
+        );
+        assertEquals(BranchConstants.NOT_FOUND_ERROR, exception.getMessage());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void createUserWithoutBranchSkipsTheBranchLookup() {
+        when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("hashed-value");
+        when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(userMapper.toEntity(any(), any(), any(), any(), anyBoolean())).thenReturn(activeUser());
+        when(userMapper.toResponse(any())).thenReturn(new UserResponse());
+
+        userService.createUser(createRequest("new@example.com"), Optional.empty());
+
+        verify(branchRepository, never()).findNotDeletedById(any());
+    }
+
+    @Test
+    void loginIncludesTheBranchClaimWhenTheUserHasABranch() {
+        LoginRequest request = new LoginRequest();
+        request.setEmail("david-branch@example.com");
+        request.setPassword("secret123");
+        User user = User.builder()
+                .id("user-branch")
+                .userName("david-branch")
+                .email("david-branch@example.com")
+                .password("hashed")
+                .name("David Branch")
+                .branchOid("branch-1")
+                .build();
+
+        when(userRepository.findByEmail("david-branch@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("secret123", "hashed")).thenReturn(true);
+        when(branchRepository.findNotDeletedById("branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Main")));
+        when(branchMapper.toReferenceResponse(any())).thenReturn(branchRequest("branch-1"));
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
+
+        userService.login(request);
+
+        assertEquals("branch-1", claimsOfLastToken().get(AuthConstants.JWT_CLAIM_BRANCH_OID));
+    }
+
+    @Test
+    void loginOmitsTheBranchClaimWhenTheUserHasNoBranch() {
+        LoginRequest request = new LoginRequest();
+        request.setEmail("david@example.com");
+        request.setPassword("secret123");
+
+        when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(activeUser()));
+        when(passwordEncoder.matches("secret123", "hashed")).thenReturn(true);
+        when(tokenProvider.generateToken(eq("david@example.com"), any())).thenReturn("jwt-token");
+        when(userMapper.toResponse(any(), any(), any(), any())).thenReturn(new UserResponse());
+
+        userService.login(request);
+
+        assertFalse(claimsOfLastToken().containsKey(AuthConstants.JWT_CLAIM_BRANCH_OID));
+    }
+
+    @Test
+    void getAllUsersResolvesTheBranchOfEachUser() {
+        User user = User.builder()
+                .id("user-branch")
+                .userName("david-branch")
+                .email("david-branch@example.com")
+                .password("hashed")
+                .name("David Branch")
+                .roleId("role-1")
+                .companyOid("company-1")
+                .branchOid("branch-1")
+                .build();
+
+        when(companyService.resolveReadCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(userRepository.findAllActive(CompanyOid.of("company-1"))).thenReturn(List.of(user));
+        when(roleRepository.findById("role-1")).thenReturn(Optional.of(role("role-1", "Admin")));
+        when(companyRepository.findById("company-1")).thenReturn(Optional.of(
+                Company.builder().id("company-1").name("VichoBox").isActive(true).isDeleted(false).build()
+        ));
+        when(branchRepository.findNotDeletedById("branch-1"))
+                .thenReturn(Optional.of(branch("branch-1", "Main")));
+        when(branchMapper.toReferenceResponse(any())).thenReturn(branchRequest("branch-1"));
+        when(userMapper.toResponseList(anyList(), anyMap(), anyMap(), anyMap())).thenReturn(List.of(new UserResponse()));
+
+        List<UserResponse> response = userService.getAllUsers("company-1");
+
+        assertEquals(1, response.size());
+        verify(branchRepository).findNotDeletedById("branch-1");
+        verify(userMapper).toResponseList(anyList(), anyMap(), anyMap(), anyMap());
     }
 }

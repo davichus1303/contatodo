@@ -9,6 +9,7 @@ import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.CompanyContextProvider;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Expense;
@@ -27,6 +28,7 @@ import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.constants.SaleConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.InsufficientStockException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
@@ -95,6 +97,9 @@ class SaleServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private CompanyContextProvider companyContextProvider;
+
     private SaleService saleService;
 
     @BeforeEach
@@ -104,7 +109,7 @@ class SaleServiceTest {
                 saleRepository, expenseRepository, productRepository, userRepository,
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
                 new PackConversionService(), saleMapper,
-                authenticatedUserProvider, companyService,
+                authenticatedUserProvider, companyService, companyContextProvider,
                 new ReadThroughCache(new ConcurrentMapCacheManager())
         );
     }
@@ -802,6 +807,68 @@ class SaleServiceTest {
 
         assertEquals(SaleConstants.INSUFFICIENT_BRANCH_STOCK, exception.getMessage());
         verify(productRepository, never()).save(any());
+        verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSaleWithMatchingSessionBranchProceeds() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(companyContextProvider.currentBranchOid()).thenReturn(Optional.of("branch-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithBranch(5, 4)));
+        stubValidUnit();
+        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        CreateSaleRequest request = saleRequest(40.0);
+        request.setBranchOid("branch-1");
+
+        saleService.createSale(request);
+
+        ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertEquals(3, productCaptor.getValue().getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 2)),
+                productCaptor.getValue().getBranches()
+        );
+    }
+
+    @Test
+    void createSaleWithMismatchedSessionBranchIsRejected() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(companyContextProvider.currentBranchOid()).thenReturn(Optional.of("branch-1"));
+
+        CreateSaleRequest request = saleRequest(40.0);
+        request.setBranchOid("branch-2");
+
+        AccessDeniedException exception = assertThrows(
+                AccessDeniedException.class,
+                () -> saleService.createSale(request)
+        );
+
+        assertEquals(SaleConstants.BRANCH_MISMATCH, exception.getMessage());
+        verify(productRepository, never()).findByIdAndCompany(any(), any());
+        verify(productRepository, never()).save(any());
+        verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSaleWithSessionBranchAndMissingRequestBranchIsRejected() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(companyContextProvider.currentBranchOid()).thenReturn(Optional.of("branch-1"));
+
+        AccessDeniedException exception = assertThrows(
+                AccessDeniedException.class,
+                () -> saleService.createSale(saleRequest(40.0))
+        );
+
+        assertEquals(SaleConstants.BRANCH_MISMATCH, exception.getMessage());
+        verify(productRepository, never()).findByIdAndCompany(any(), any());
         verify(saleRepository, never()).save(any());
     }
 

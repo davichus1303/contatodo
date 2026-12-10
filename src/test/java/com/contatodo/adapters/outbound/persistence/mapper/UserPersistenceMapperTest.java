@@ -27,6 +27,7 @@ class UserPersistenceMapperTest {
                 .name("John Doe")
                 .phoneNumber("+1234567890")
                 .roleId("role-1")
+                .branchOid("branch-1")
                 .byUserOid("creator-1")
                 .isActive(true)
                 .isDelete(false)
@@ -46,6 +47,7 @@ class UserPersistenceMapperTest {
         assertEquals("John Doe", document.getName());
         assertEquals("+1234567890", document.getPhoneNumber());
         assertEquals("role-1", document.getRoleId());
+        assertEquals("branch-1", document.getBranchOid());
         assertEquals("creator-1", document.getByUserOid());
         assertEquals(true, document.isActive());
         assertEquals(false, document.getIsDeleted());
@@ -67,6 +69,7 @@ class UserPersistenceMapperTest {
         document.setName("John Doe");
         document.setPhoneNumber("+1234567890");
         document.setRoleId("role-1");
+        document.setBranchOid("branch-1");
         document.setByUserOid("creator-1");
         document.setActive(true);
         document.setIsDeleted(false);
@@ -85,6 +88,7 @@ class UserPersistenceMapperTest {
         assertEquals("John Doe", user.getName());
         assertEquals("+1234567890", user.getPhoneNumber());
         assertEquals("role-1", user.getRoleId());
+        assertEquals("branch-1", user.getBranchOid());
         assertEquals("creator-1", user.getByUserOid());
         assertEquals(true, user.isActive());
         assertEquals(false, user.isDelete());
@@ -127,6 +131,7 @@ class UserPersistenceMapperTest {
                 .name("John Doe")
                 .phoneNumber("+1234567890")
                 .roleId("role-1")
+                .branchOid("branch-1")
                 .byUserOid("creator-1")
                 .isActive(true)
                 .isDelete(false)
@@ -146,6 +151,7 @@ class UserPersistenceMapperTest {
         assertEquals(original.getName(), roundTripped.getName());
         assertEquals(original.getPhoneNumber(), roundTripped.getPhoneNumber());
         assertEquals(original.getRoleId(), roundTripped.getRoleId());
+        assertEquals(original.getBranchOid(), roundTripped.getBranchOid());
         assertEquals(original.getByUserOid(), roundTripped.getByUserOid());
         assertEquals(original.isActive(), roundTripped.isActive());
         assertEquals(original.isDelete(), roundTripped.isDelete());

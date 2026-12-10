@@ -32,6 +32,14 @@ public interface BranchMongoRepository extends MongoRepository<BranchDocument, S
     Optional<BranchDocument> findByIsDeleteFalseAndCompanyOidAndId(String companyOid, String id);
 
     /**
+     * Finds a non-deleted branch by identifier, regardless of its company.
+     *
+     * @param id Branch identifier.
+     * @return Optional matching branch document.
+     */
+    Optional<BranchDocument> findByIsDeleteFalseAndId(String id);
+
+    /**
      * Finds the non-deleted branch with the given name for the given company.
      *
      * @param companyOid Owning company identifier.

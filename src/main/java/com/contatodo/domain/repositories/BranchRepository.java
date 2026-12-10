@@ -39,6 +39,15 @@ public interface BranchRepository {
     Optional<Branch> findNotDeletedByCompanyAndOid(CompanyOid companyOid, String branchOid);
 
     /**
+     * Finds the non-deleted branch with the given identifier, regardless of its
+     * company.
+     *
+     * @param branchOid Branch identifier.
+     * @return Optional matching branch, empty when it does not exist.
+     */
+    Optional<Branch> findNotDeletedById(String branchOid);
+
+    /**
      * Finds the non-deleted branch with the given name inside the given
      * company, regardless of its active flag.
      *

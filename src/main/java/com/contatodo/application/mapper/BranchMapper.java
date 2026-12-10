@@ -3,6 +3,7 @@ package com.contatodo.application.mapper;
 import com.contatodo.application.dto.request.CreateBranchRequest;
 import com.contatodo.application.dto.request.UpdateBranchRequest;
 import com.contatodo.application.dto.response.BranchDto;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.domain.entities.Branch;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +56,19 @@ public class BranchMapper implements ResponseMapper<Branch, BranchDto> {
         response.setByUserOid(branch.getByUserOid());
         response.setIsDelete(branch.getIsDelete());
         response.setIsActive(branch.getIsActive());
+        return response;
+    }
+
+    /**
+     * Maps a branch entity to a lightweight reference response.
+     *
+     * @param branch Branch entity.
+     * @return Branch reference with only the identifier and name.
+     */
+    public BranchResponse toReferenceResponse(Branch branch) {
+        BranchResponse response = new BranchResponse();
+        response.setOid(branch.getId());
+        response.setName(branch.getName());
         return response;
     }
 

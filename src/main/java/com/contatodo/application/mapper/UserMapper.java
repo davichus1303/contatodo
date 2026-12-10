@@ -2,6 +2,7 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.application.dto.response.UserResponse;
@@ -37,6 +38,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
                 .phoneNumber(request.getPhoneNumber())
                 .roleId(roleId)
                 .companyOid(request.getCompanyOid())
+                .branchOid(resolveBranchOid(request.getBranch()))
                 .byUserOid(byUserOid)
                 .isActive(isActive)
                 .isDelete(false)
@@ -64,6 +66,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
                 .phoneNumber(request.getPhoneNumber() != null ? request.getPhoneNumber() : existing.getPhoneNumber())
                 .roleId(request.getRoleId() != null ? request.getRoleId() : existing.getRoleId())
                 .companyOid(request.getCompanyOid() != null ? request.getCompanyOid() : existing.getCompanyOid())
+                .branchOid(resolveBranchOid(existing, request))
                 .byUserOid(existing.getByUserOid())
                 .isActive(request.getIsActive() != null ? request.getIsActive() : existing.isActive())
                 .isDelete(existing.isDelete())
@@ -75,14 +78,44 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
     }
 
     /**
+     * Resolves the branch identifier to persist on an update.
+     *
+     * <p>A branch is only replaced when the request carries a non-blank oid;
+     * the service has already verified that the branch exists. Any other case
+     * keeps the current branch.</p>
+     *
+     * @param existing Current persisted user.
+     * @param request Update user request.
+     * @return Branch identifier to persist.
+     */
+    private String resolveBranchOid(User existing, UpdateUserRequest request) {
+        String branchOid = resolveBranchOid(request.getBranch());
+        return branchOid != null ? branchOid : existing.getBranchOid();
+    }
+
+    /**
+     * Resolves the branch identifier to persist on a create.
+     *
+     * @param branch Branch carried by the request, possibly null.
+     * @return Branch identifier, or null when absent or blank.
+     */
+    private String resolveBranchOid(BranchResponse branch) {
+        if (branch != null && branch.getOid() != null && !branch.getOid().isBlank()) {
+            return branch.getOid();
+        }
+        return null;
+    }
+
+    /**
      * Maps a user entity to a response DTO (full, used for login/single user).
      *
      * @param user User entity.
      * @param role Resolved role, or null when the user has no role or it could not be resolved.
      * @param company Resolved company, or null when the user has no company or it could not be resolved.
+     * @param branch Resolved branch, or null when the user has no branch or it could not be resolved.
      * @return User response.
      */
-    public UserResponse toResponse(User user, RoleResponse role, CompanyResponse company) {
+    public UserResponse toResponse(User user, RoleResponse role, CompanyResponse company, BranchResponse branch) {
         UserResponse response = new UserResponse();
         response.setId(user.getId());
         response.setUserName(user.getUserName());
@@ -91,7 +124,9 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
         response.setPhoneNumber(user.getPhoneNumber());
         response.setRole(role);
         response.setCompany(company);
+        response.setBranch(branch);
         response.setCompanyOid(user.getCompanyOid());
+        response.setBranchOid(user.getBranchOid());
         response.setByUserOid(user.getByUserOid());
         response.setUpdatedByUserOid(user.getUpdatedByUserOid());
         response.setActive(user.isActive());
@@ -115,6 +150,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
         response.setName(user.getName());
         response.setPhoneNumber(user.getPhoneNumber());
         response.setCompanyOid(user.getCompanyOid());
+        response.setBranchOid(user.getBranchOid());
         response.setByUserOid(user.getByUserOid());
         response.setUpdatedByUserOid(user.getUpdatedByUserOid());
         response.setActive(user.isActive());
@@ -156,14 +192,16 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
      * @param users User entities.
      * @param roles Map of role identifiers to resolved roles.
      * @param companies Map of company identifiers to resolved companies.
+     * @param branches Map of branch identifiers to resolved branch references.
      * @return User responses.
      */
-    public List<UserResponse> toResponseList(List<User> users, Map<String, RoleResponse> roles, Map<String, CompanyResponse> companies) {
+    public List<UserResponse> toResponseList(List<User> users, Map<String, RoleResponse> roles, Map<String, CompanyResponse> companies, Map<String, BranchResponse> branches) {
         return users.stream()
                 .map(user -> toResponse(
                         user,
                         user.getRoleId() == null ? null : roles.get(user.getRoleId()),
-                        user.getCompanyOid() == null ? null : companies.get(user.getCompanyOid())
+                        user.getCompanyOid() == null ? null : companies.get(user.getCompanyOid()),
+                        user.getBranchOid() == null ? null : branches.get(user.getBranchOid())
                 ))
                 .toList();
     }

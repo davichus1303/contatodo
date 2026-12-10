@@ -1,5 +1,7 @@
 package com.contatodo.application.dto.request;
 
+import com.contatodo.application.dto.response.BranchResponse;
+
 /**
  * Request DTO for creating a user.
  */
@@ -12,6 +14,7 @@ public class CreateUserRequest {
     private String phoneNumber;
     private String roleId;
     private String companyOid;
+    private BranchResponse branch;
 
     public String getUserName() {
         return userName;
@@ -67,5 +70,13 @@ public class CreateUserRequest {
 
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    public BranchResponse getBranch() {
+        return branch;
+    }
+
+    public void setBranch(BranchResponse branch) {
+        this.branch = branch;
     }
 }
