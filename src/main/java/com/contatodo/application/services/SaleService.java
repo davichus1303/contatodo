@@ -11,6 +11,7 @@ import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.CompanyContextProvider;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Expense;
@@ -30,6 +31,7 @@ import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.ResponseConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import com.contatodo.shared.utils.DateUtils;
@@ -65,6 +67,7 @@ public class SaleService {
     private final SaleMapper saleMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
+    private final CompanyContextProvider companyContextProvider;
     private final ReadThroughCache readThroughCache;
 
     /**
@@ -81,6 +84,7 @@ public class SaleService {
      * @param saleMapper Sale mapper.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
+     * @param companyContextProvider Session context provider used to validate the sale branch.
      * @param readThroughCache Cache used by the paginated reads and the summary.
      */
     public SaleService(
@@ -95,6 +99,7 @@ public class SaleService {
             SaleMapper saleMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyService companyService,
+            CompanyContextProvider companyContextProvider,
             ReadThroughCache readThroughCache
     ) {
         this.saleRepository = saleRepository;
@@ -108,6 +113,7 @@ public class SaleService {
         this.saleMapper = saleMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
+        this.companyContextProvider = companyContextProvider;
         this.readThroughCache = readThroughCache;
     }
 
@@ -130,6 +136,10 @@ public class SaleService {
      * is also subtracted from that branch of every sold product. Products
      * without branches, or without the requested branch, reject the sale.</p>
      *
+     * <p>A session whose token carries a {@code branchOid} claim may only sell
+     * through that branch: a missing or different request branch is rejected.
+     * Sessions without the claim, including root, choose the branch freely.</p>
+     *
      * @param request Create sale request.
      * @return Created sale response.
      * @throws ResourceNotFoundException when no company can be resolved, a product is missing from it or the user does not exist.
@@ -142,7 +152,8 @@ public class SaleService {
                 .orElseThrow(() -> new ResourceNotFoundException(SaleConstants.USER_NOT_FOUND));
 
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
-        PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts(), request.getBranchOid());
+        String branchOid = resolveSaleBranchOid(request.getBranchOid());
+        PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts(), branchOid);
 
         Long saleNumber = generateDailySaleNumber(companyOid);
         Sale sale = Sale.place(
@@ -157,6 +168,40 @@ public class SaleService {
         Sale savedSale = saleRepository.save(sale);
         evictSaleViews(companyOid);
         return saleMapper.toResponse(savedSale);
+    }
+
+    /**
+     * Resolves the branch the sale is recorded for.
+     *
+     * <p>A session whose token carries a {@code branchOid} claim is bound to
+     * that branch: the request must repeat the same identifier or the sale is
+     * rejected. Sessions without the claim, including root and branchless
+     * users, may choose the branch through the request.</p>
+     *
+     * @param requestedBranchOid Branch identifier supplied in the request.
+     * @return Branch identifier to apply to the sale.
+     * @throws AccessDeniedException when the session branch differs from the requested one.
+     */
+    private String resolveSaleBranchOid(String requestedBranchOid) {
+        return companyContextProvider.currentBranchOid()
+                .map(sessionBranchOid -> requireMatchingBranch(sessionBranchOid, requestedBranchOid))
+                .orElse(requestedBranchOid);
+    }
+
+    /**
+     * Verifies that the requested branch matches the session branch.
+     *
+     * @param sessionBranchOid Branch identifier carried by the token.
+     * @param requestedBranchOid Branch identifier supplied in the request.
+     * @return The session branch identifier.
+     * @throws AccessDeniedException when the request omits the branch or carries a different one.
+     */
+    private String requireMatchingBranch(String sessionBranchOid, String requestedBranchOid) {
+        String requested = requestedBranchOid == null ? null : requestedBranchOid.trim();
+        if (requested == null || requested.isEmpty() || !sessionBranchOid.equals(requested)) {
+            throw new AccessDeniedException(SaleConstants.BRANCH_MISMATCH);
+        }
+        return sessionBranchOid;
     }
 
     /**
