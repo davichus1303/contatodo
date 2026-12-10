@@ -1,8 +1,11 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.cache.CompanyCacheKey;
+import com.contatodo.application.cache.ReadThroughCache;
 import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
+import com.contatodo.application.dto.response.PageResponse;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.mapper.ProductMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
@@ -12,6 +15,7 @@ import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.PageResult;
 import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductRepository;
@@ -47,6 +51,7 @@ public class ProductService {
     private final ProductMapper productMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
+    private final ReadThroughCache readThroughCache;
 
     /**
      * Creates a product service.
@@ -60,6 +65,7 @@ public class ProductService {
      * @param productMapper Product mapper.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
+     * @param readThroughCache Cache used by the paginated reads.
      */
     public ProductService(
             ProductRepository productRepository,
@@ -70,7 +76,8 @@ public class ProductService {
             ProductValidator productValidator,
             ProductMapper productMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
-            CompanyService companyService
+            CompanyService companyService,
+            ReadThroughCache readThroughCache
     ) {
         this.productRepository = productRepository;
         this.userRepository = userRepository;
@@ -81,6 +88,7 @@ public class ProductService {
         this.productMapper = productMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
+        this.readThroughCache = readThroughCache;
     }
 
     /**
@@ -105,6 +113,7 @@ public class ProductService {
         Product product = productMapper.toEntity(request, nextCode, userOid, companyOid, branches);
 
         Product savedProduct = productRepository.save(product);
+        evictProductViews(companyOid);
         return productMapper.toResponse(savedProduct);
     }
 
@@ -132,6 +141,7 @@ public class ProductService {
         Product updatedProduct = productRepository.save(
                 productMapper.applyUpdate(product, request, authenticatedUserProvider.getCurrentUserOid(), branches)
         );
+        evictProductViews(product.getCompanyOid());
         return productMapper.toResponse(updatedProduct);
     }
 
@@ -143,6 +153,140 @@ public class ProductService {
     public List<ProductResponse> getAllProducts(String requestedCompanyOid) {
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         return productMapper.toResponseList(productRepository.findAll(companyOid));
+    }
+
+    /**
+     * Retrieves a page of products with an optional name filter and sorting.
+     *
+     * <p>The page index must be zero or greater and the size must stay within
+     * the configured bounds. {@code sortBy} accepts only the whitelisted fields
+     * and {@code sortDirection} only {@code asc} or {@code desc}; invalid
+     * values are rejected instead of silently ignored. Identical reads are
+     * served from the cache until a product is written or the hourly expiry is
+     * reached.</p>
+     *
+     * @param requestedCompanyOid Company requested by the caller, may be null.
+     * @param name Optional name fragment to filter by.
+     * @param sortBy Sort field: {@code name}, {@code price} or {@code stock}.
+     * @param sortDirection Sort direction: {@code asc} or {@code desc}.
+     * @param page Zero-based page index.
+     * @param size Page size.
+     * @return Page of product responses with the pagination metadata.
+     */
+    public PageResponse<ProductResponse> getProductsPage(
+            String requestedCompanyOid,
+            String name,
+            String sortBy,
+            String sortDirection,
+            int page,
+            int size
+    ) {
+        validatePageParams(page, size, sortBy, sortDirection);
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        boolean ascending = !ProductConstants.PRODUCT_SORT_DIRECTION_DESC.equalsIgnoreCase(sortDirection);
+        String normalizedName = normalizeNameFilter(name);
+        String normalizedSortBy = normalizeSortBy(sortBy);
+        CompanyCacheKey key = CompanyCacheKey.of(
+                companyOid.value(),
+                normalizedName,
+                normalizedSortBy,
+                ascending,
+                page,
+                size
+        );
+
+        return readThroughCache.get(ProductConstants.CACHE_PRODUCTS_PAGE, key, () -> {
+            PageResult<Product> result = productRepository.findPage(
+                    companyOid,
+                    normalizedName,
+                    normalizedSortBy,
+                    ascending,
+                    page,
+                    size
+            );
+
+            return new PageResponse<>(
+                    productMapper.toResponseList(result.items()),
+                    result.page(),
+                    result.size(),
+                    result.totalElements(),
+                    result.totalPages()
+            );
+        });
+    }
+
+    /**
+     * Invalidates the cached product list of a company.
+     *
+     * @param companyOid Owning company of the written product, may be null.
+     */
+    private void evictProductViews(CompanyOid companyOid) {
+        readThroughCache.evictCompany(
+                ProductConstants.CACHE_PRODUCTS_PAGE,
+                companyOid != null ? companyOid.value() : null
+        );
+    }
+
+    /**
+     * Normalizes the optional name filter so equivalent filters share the same
+     * cache entry; the repository matches the term ignoring case.
+     *
+     * @param name Product name fragment, may be null.
+     * @return Trimmed lowercase fragment, empty when absent.
+     */
+    private String normalizeNameFilter(String name) {
+        return name == null ? "" : name.trim().toLowerCase();
+    }
+
+    /**
+     * Validates the pagination and sorting parameters of the products page.
+     *
+     * @param page Zero-based page index.
+     * @param size Page size.
+     * @param sortBy Sort field.
+     * @param sortDirection Sort direction.
+     */
+    private void validatePageParams(int page, int size, String sortBy, String sortDirection) {
+        List<String> errors = new ArrayList<>();
+        if (page < 0 || size < 1 || size > ProductConstants.PRODUCT_PAGE_MAX_SIZE) {
+            errors.add(ProductConstants.PRODUCT_PAGE_INVALID);
+        }
+        if (sortBy != null && !isAllowedSortBy(sortBy)) {
+            errors.add(ProductConstants.PRODUCT_SORT_INVALID);
+        }
+        if (sortDirection != null
+                && !ProductConstants.PRODUCT_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection)
+                && !ProductConstants.PRODUCT_SORT_DIRECTION_DESC.equalsIgnoreCase(sortDirection)) {
+            errors.add(ProductConstants.PRODUCT_SORT_INVALID);
+        }
+        if (!errors.isEmpty()) {
+            throw new InvalidRequestException(ResponseConstants.VALIDATION_ERROR_MESSAGE, errors);
+        }
+    }
+
+    /**
+     * Checks whether a sort field is part of the products page whitelist.
+     *
+     * @param sortBy Sort field supplied by the caller.
+     * @return True when the field is allowed.
+     */
+    private boolean isAllowedSortBy(String sortBy) {
+        return ProductConstants.PRODUCT_SORT_NAME.equalsIgnoreCase(sortBy)
+                || ProductConstants.PRODUCT_SORT_PRICE.equalsIgnoreCase(sortBy)
+                || ProductConstants.PRODUCT_SORT_STOCK.equalsIgnoreCase(sortBy);
+    }
+
+    /**
+     * Normalizes the sort field to its canonical lowercase value.
+     *
+     * @param sortBy Sort field supplied by the caller, may be null.
+     * @return Canonical sort field, {@code name} when absent.
+     */
+    private String normalizeSortBy(String sortBy) {
+        if (sortBy == null) {
+            return ProductConstants.PRODUCT_SORT_NAME;
+        }
+        return sortBy.toLowerCase();
     }
 
     /**
@@ -179,12 +323,28 @@ public class ProductService {
     /**
      * Retrieves products by name.
      *
+     * @param requestedCompanyOid Company requested by the caller, may be null.
      * @param name Product name.
+     * @param limit Maximum number of results, {@code null} returns every match.
      * @return List of product responses.
      */
-    public List<ProductResponse> getProductsByName(String requestedCompanyOid, String name) {
+    public List<ProductResponse> getProductsByName(String requestedCompanyOid, String name, Integer limit) {
+        validateNameSearchLimit(limit);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        return productMapper.toResponseList(productRepository.findByName(companyOid, name));
+        return productMapper.toResponseList(productRepository.findByName(companyOid, name, limit));
+    }
+
+    /**
+     * Validates the optional result limit of the name search.
+     *
+     * @param limit Maximum number of results supplied by the caller, may be null.
+     */
+    private void validateNameSearchLimit(Integer limit) {
+        if (limit != null && (limit < 1 || limit > ProductConstants.PRODUCT_NAME_SEARCH_MAX_LIMIT)) {
+            throw new InvalidRequestException(
+                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                    List.of(ProductConstants.PRODUCT_NAME_SEARCH_LIMIT_INVALID));
+        }
     }
 
     /**

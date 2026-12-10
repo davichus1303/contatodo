@@ -1,5 +1,6 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.cache.ReadThroughCache;
 import com.contatodo.application.dto.request.CreateExpenseRequest;
 import com.contatodo.application.dto.request.TotalExpensesRequest;
 import com.contatodo.application.dto.response.ExpenseResponse;
@@ -10,6 +11,7 @@ import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Expense;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.shared.constants.ExpenseConstants;
+import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.constants.ValidationConstants;
 import com.contatodo.domain.model.Money;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
@@ -34,6 +36,7 @@ public class ExpenseService {
     private final ExpenseMapper expenseMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
+    private final ReadThroughCache readThroughCache;
 
     /**
      * Creates an expense service.
@@ -44,6 +47,7 @@ public class ExpenseService {
      * @param expenseMapper Expense mapper.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
+     * @param readThroughCache Cache invalidated by the writes.
      */
     public ExpenseService(
             ExpenseRepository expenseRepository,
@@ -51,7 +55,8 @@ public class ExpenseService {
             UnitOfMeasureValidator unitOfMeasureValidator,
             ExpenseMapper expenseMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
-            CompanyService companyService
+            CompanyService companyService,
+            ReadThroughCache readThroughCache
     ) {
         this.expenseRepository = expenseRepository;
         this.expenseValidator = expenseValidator;
@@ -59,6 +64,7 @@ public class ExpenseService {
         this.expenseMapper = expenseMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
+        this.readThroughCache = readThroughCache;
     }
 
     /**
@@ -78,6 +84,10 @@ public class ExpenseService {
 
         Expense savedExpense = expenseRepository.save(
                 expenseMapper.toEntity(request, userOid, expenseDate, companyOid));
+        readThroughCache.evictCompany(
+                SaleConstants.CACHE_SALES_HISTORY_SUMMARY,
+                companyOid != null ? companyOid.value() : null
+        );
         return expenseMapper.toResponse(savedExpense);
     }
 

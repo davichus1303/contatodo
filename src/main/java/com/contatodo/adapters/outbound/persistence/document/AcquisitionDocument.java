@@ -1,14 +1,23 @@
 package com.contatodo.adapters.outbound.persistence.document;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
 
 /**
  * MongoDB document for acquisitions.
+ *
+ * <p>The paginated list and the summary filter by company, discard the deleted
+ * records and work over a date range, so the compound index keeps both reads
+ * from scanning the whole collection.</p>
  */
 @Document(collection = "acquisitions")
+@CompoundIndex(
+        name = "company_deleted_acquisition_date",
+        def = "{'companyOid': 1, 'isDeleted': 1, 'acquisitionDate': -1, '_id': -1}"
+)
 public class AcquisitionDocument {
 
     @Id

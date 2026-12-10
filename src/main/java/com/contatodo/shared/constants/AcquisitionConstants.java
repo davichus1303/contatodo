@@ -12,6 +12,12 @@ public final class AcquisitionConstants {
     public static final String UNIT_OF_MEASURE_REQUIRED = "Unit of measure is required";
     public static final String PACK_SIZE_INVALID = "Pack size must be greater than zero";
     public static final String PACK_SIZE_REQUIRED = "Pack size is required to acquire a pack quantity";
+    public static final String ACQUISITIONS_PAGE_DEFAULT_SIZE = "10";
+    public static final int ACQUISITIONS_PAGE_MAX_SIZE = 100;
+    public static final String ACQUISITIONS_SIZE_INVALID = "Size must be between 1 and "
+            + ACQUISITIONS_PAGE_MAX_SIZE + ".";
+    public static final String CACHE_ACQUISITIONS_PAGE = "acquisitionsPage";
+    public static final String CACHE_ACQUISITIONS_SUMMARY = "acquisitionsSummary";
 
     private AcquisitionConstants() {
     }

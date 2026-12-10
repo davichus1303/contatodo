@@ -2,6 +2,7 @@ package com.contatodo.adapters.inbound.web;
 
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
+import com.contatodo.application.dto.response.PageResponse;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.services.ProductService;
 import com.contatodo.shared.constants.ProductConstants;
@@ -79,6 +80,30 @@ public class ProductController {
     }
 
     /**
+     * Retrieves a page of products with an optional name filter and sorting.
+     *
+     * @param companyOid Owning company, used when the session has no company claim.
+     * @param name Optional name fragment to filter by.
+     * @param sortBy Sort field: {@code name}, {@code price} or {@code stock}.
+     * @param sortDirection Sort direction: {@code asc} or {@code desc}.
+     * @param page Zero-based page index.
+     * @param size Page size.
+     * @return Page of products with the pagination metadata.
+     */
+    @GetMapping("/page")
+    public ResponseEntity<ApiResponse<PageResponse<ProductResponse>>> getProductsPage(
+            @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = ProductConstants.PRODUCT_SORT_NAME) String sortBy,
+            @RequestParam(defaultValue = ProductConstants.PRODUCT_SORT_DIRECTION_ASC) String sortDirection,
+            @RequestParam(defaultValue = ProductConstants.PRODUCT_PAGE_DEFAULT_INDEX) int page,
+            @RequestParam(defaultValue = ProductConstants.PRODUCT_PAGE_DEFAULT_SIZE) int size) {
+        PageResponse<ProductResponse> products = productService.getProductsPage(
+                companyOid, name, sortBy, sortDirection, page, size);
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, products);
+    }
+
+    /**
      * Retrieves a product by code.
      *
      * @param code Product code.
@@ -110,13 +135,15 @@ public class ProductController {
      * Retrieves products by name.
      *
      * @param name Product name.
+     * @param limit Optional maximum number of results.
      * @return List of products.
      */
     @GetMapping("/name/{name}")
     public ResponseEntity<ApiResponse<List<ProductResponse>>> getProductsByName(
             @PathVariable String name,
-            @RequestParam(required = false) String companyOid) {
-        List<ProductResponse> products = productService.getProductsByName(companyOid, name);
+            @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) Integer limit) {
+        List<ProductResponse> products = productService.getProductsByName(companyOid, name, limit);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, products);
     }
 

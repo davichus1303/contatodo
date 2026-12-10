@@ -1,5 +1,6 @@
 package com.contatodo.adapters.inbound.web;
 
+import com.contatodo.application.dto.response.PageResponse;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.dto.response.UnitOfMeasureDetailResponse;
 import com.contatodo.application.services.ProductService;
@@ -61,6 +62,26 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.data[0].id").value("p1"))
                 .andExpect(jsonPath("$.data[0].name").value("Cafe"))
                 .andExpect(jsonPath("$.data[0].unitOfMeasures[0]").value("uom-1"));
+    }
+
+    @Test
+    void getProductsPageReturnsOkWithPageEnvelope() throws Exception {
+        when(productService.getProductsPage(any(), any(), any(), any(), eq(0), eq(10)))
+                .thenReturn(new PageResponse<>(List.of(productResponse()), 0, 10, 1, 1));
+
+        mockMvc.perform(get("/products/page")
+                        .param("companyOid", "c1")
+                        .param("name", "cafe")
+                        .param("sortBy", "price")
+                        .param("sortDirection", "desc")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.content[0].id").value("p1"))
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(10))
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.totalPages").value(1));
     }
 
     @Test

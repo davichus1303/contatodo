@@ -8,7 +8,9 @@ import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.PageResult;
 import com.contatodo.domain.repositories.ProductRepository;
+import com.contatodo.shared.constants.ProductConstants;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -119,6 +121,47 @@ public class ProductRepositoryAdapter implements ProductRepository {
      * {@inheritDoc}
      */
     @Override
+    public PageResult<Product> findPage(
+            CompanyOid companyOid,
+            String name,
+            String sortBy,
+            boolean ascending,
+            int page,
+            int size
+    ) {
+        Query query = companyQuery(companyOid);
+        String normalizedName = name != null ? name.trim() : "";
+        if (!normalizedName.isEmpty()) {
+            query.addCriteria(Criteria.where("name").regex(Pattern.quote(normalizedName), "i"));
+        }
+
+        long totalElements = mongoTemplate.count(query, ProductDocument.class);
+
+        query.with(Sort.by(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, toSortField(sortBy)));
+        query.skip((long) page * size).limit(size);
+        List<Product> items = toEntityList(query);
+
+        return new PageResult<>(items, totalElements, page, size);
+    }
+
+    /**
+     * Maps a whitelisted sort field to its document field.
+     *
+     * @param sortBy Sort field supplied by the caller.
+     * @return Document field used for sorting.
+     */
+    private String toSortField(String sortBy) {
+        return switch (sortBy) {
+            case ProductConstants.PRODUCT_SORT_PRICE -> "unitPublicCost";
+            case ProductConstants.PRODUCT_SORT_STOCK -> "stock";
+            default -> "name";
+        };
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Optional<Product> findByCode(CompanyOid companyOid, String code) {
         Query query = companyQuery(companyOid);
         query.addCriteria(Criteria.where("code").is(code));
@@ -146,11 +189,12 @@ public class ProductRepositoryAdapter implements ProductRepository {
      *
      * @param companyOid Owning company identifier.
      * @param name Name fragment to search for.
+     * @param limit Maximum number of results, {@code null} returns every match.
      * @return Matching products ordered by name ascending, or an empty list when the
      *         search term is blank.
      */
     @Override
-    public List<Product> findByName(CompanyOid companyOid, String name) {
+    public List<Product> findByName(CompanyOid companyOid, String name, Integer limit) {
         String normalizedName = name != null ? name.trim() : "";
         if (normalizedName.isEmpty()) {
             return List.of();
@@ -159,6 +203,9 @@ public class ProductRepositoryAdapter implements ProductRepository {
         Query query = companyQuery(companyOid);
         query.addCriteria(Criteria.where("name").regex(Pattern.quote(normalizedName), "i"));
         query.with(Sort.by(Sort.Direction.ASC, "name"));
+        if (limit != null && limit > 0) {
+            query.limit(limit);
+        }
         return toEntityList(query);
     }
 

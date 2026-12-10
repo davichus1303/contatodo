@@ -2,6 +2,7 @@ package com.contatodo.domain.repositories;
 
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.PageResult;
 
 import java.util.Collection;
 import java.util.List;
@@ -62,6 +63,31 @@ public interface ProductRepository {
     List<Product> findAll(CompanyOid companyOid);
 
     /**
+     * Finds a page of products for the given company.
+     *
+     * <p>When {@code name} is not blank, only products whose name contains it
+     * (case-insensitive) are matched. {@code sortBy} is one of the whitelisted
+     * sort fields resolved by the adapter; {@code ascending} controls the
+     * direction.</p>
+     *
+     * @param companyOid Owning company, {@code null} keeps products without a company.
+     * @param name Optional name fragment to filter by.
+     * @param sortBy Sort field, already validated by the caller.
+     * @param ascending Whether to sort ascending.
+     * @param page Zero-based page index.
+     * @param size Page size.
+     * @return Page of matching products with the total element count.
+     */
+    PageResult<Product> findPage(
+            CompanyOid companyOid,
+            String name,
+            String sortBy,
+            boolean ascending,
+            int page,
+            int size
+    );
+
+    /**
      * Finds a product by code for the given company.
      *
      * @param companyOid Owning company, {@code null} keeps products without a company.
@@ -84,9 +110,11 @@ public interface ProductRepository {
      *
      * @param companyOid Owning company, {@code null} keeps products without a company.
      * @param name Product name.
+     * @param limit Maximum number of results, {@code null} or a value lower than 1
+     *              returns every match.
      * @return List of products.
      */
-    List<Product> findByName(CompanyOid companyOid, String name);
+    List<Product> findByName(CompanyOid companyOid, String name, Integer limit);
 
     /**
      * Finds the product with the highest code.
