@@ -59,6 +59,9 @@ class CompanyServiceTest {
     @Mock
     private CompanyContextProvider companyContextProvider;
 
+    @Mock
+    private com.contatodo.domain.repositories.RoleRepository roleRepository;
+
     private CompanyService companyService;
 
     @BeforeEach
@@ -70,7 +73,8 @@ class CompanyServiceTest {
                 new CompanyValidator(new FieldValidator()),
                 authenticatedUserProvider,
                 companyContextProvider,
-                new CompanyOidValidator(companyRepository)
+                new CompanyOidValidator(companyRepository),
+                roleRepository
         );
     }
 

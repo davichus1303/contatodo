@@ -100,7 +100,7 @@ class AuditFieldsResponseMapperTest {
         UpdateRoleRequest request = new UpdateRoleRequest();
         request.setName("Administrador");
 
-        Role updated = roleMapper.updateEntity(role, request, "editor-2");
+        Role updated = roleMapper.updateEntity(role, request, "editor-2", null);
 
         assertEquals("creator-1", updated.getByUserOid());
         assertEquals("editor-2", updated.getUpdatedByUserOid());

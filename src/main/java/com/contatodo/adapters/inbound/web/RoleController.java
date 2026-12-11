@@ -44,12 +44,16 @@ public class RoleController {
     }
 
     /**
-     * Retrieves all active roles.
+     * Retrieves all non-deleted roles visible to the session company, or to the
+     * requested company when the session has none.
+     *
+     * @param companyOid Owning company, used when the session has no company claim.
      * @return List of roles.
      */
     @GetMapping
-    public ResponseEntity<ApiResponse<List<RoleResponse>>> getRoles() {
-        List<RoleResponse> roles = roleService.getRoles();
+    public ResponseEntity<ApiResponse<List<RoleResponse>>> getRoles(
+            @RequestParam(required = false) String companyOid) {
+        List<RoleResponse> roles = roleService.getRoles(companyOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, roles);
     }
 
@@ -72,11 +76,14 @@ public class RoleController {
      * Logically deletes a role.
      * 
      * @param id Role identifier.
+     * @param companyOid Owning company, used when the session has no company claim.
      * @return Success response.
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<List<Object>>> deleteRole(@PathVariable String id) {
-        roleService.deleteRole(id);
+    public ResponseEntity<ApiResponse<List<Object>>> deleteRole(
+            @PathVariable String id,
+            @RequestParam(required = false) String companyOid) {
+        roleService.deleteRole(id, companyOid);
         return WebResponses.okNoData(ResponseConstants.DELETED_MESSAGE);
     }
 }
