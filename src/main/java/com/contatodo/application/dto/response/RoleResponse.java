@@ -19,6 +19,7 @@ public class RoleResponse {
     private LocalDateTime updatedDate;
     private String byUserOid;
     private String updatedByUserOid;
+    private String companyOid;
 
     /**
      * Creates an empty role response.
@@ -120,5 +121,13 @@ public class RoleResponse {
 
     public void setUpdatedByUserOid(String updatedByUserOid) {
         this.updatedByUserOid = updatedByUserOid;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
     }
 }

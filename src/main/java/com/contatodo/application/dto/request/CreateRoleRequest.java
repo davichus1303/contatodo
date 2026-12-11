@@ -18,6 +18,8 @@ public class CreateRoleRequest {
     @Valid
     private List<RolePermissionRequest> permissions;
 
+    private String companyOid;
+
     /**
      * Creates an empty create role request.
      */
@@ -49,5 +51,13 @@ public class CreateRoleRequest {
 
     public void setPermissions(List<RolePermissionRequest> permissions) {
         this.permissions = permissions;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
     }
 }

@@ -9,15 +9,18 @@ import com.contatodo.application.port.CompanyContextProvider;
 import com.contatodo.application.validators.CompanyOidValidator;
 import com.contatodo.application.validators.CompanyValidator;
 import com.contatodo.domain.entities.Company;
+import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.CompanyRepository;
+import com.contatodo.domain.repositories.RoleRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.CompanyConstants;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +39,7 @@ public class CompanyService {
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyContextProvider companyContextProvider;
     private final CompanyOidValidator companyOidValidator;
+    private final RoleRepository roleRepository;
 
     /**
      * Creates a company service.
@@ -47,6 +51,7 @@ public class CompanyService {
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyContextProvider Company context provider.
      * @param companyOidValidator Company identifier validator.
+     * @param roleRepository Role repository used to seed default roles.
      */
     public CompanyService(
             CompanyRepository companyRepository,
@@ -55,7 +60,8 @@ public class CompanyService {
             CompanyValidator companyValidator,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyContextProvider companyContextProvider,
-            CompanyOidValidator companyOidValidator
+            CompanyOidValidator companyOidValidator,
+            RoleRepository roleRepository
     ) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
@@ -64,6 +70,7 @@ public class CompanyService {
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyContextProvider = companyContextProvider;
         this.companyOidValidator = companyOidValidator;
+        this.roleRepository = roleRepository;
     }
 
     /**
@@ -81,6 +88,7 @@ public class CompanyService {
         String createdBy = authenticatedUserProvider.getCurrentUserOid();
         List<Company> companies = companyMapper.toEntityList(request.getCompanies(), createdBy);
         List<Company> savedCompanies = companyRepository.saveAll(companies);
+        seedDefaultRoles(savedCompanies, createdBy);
         return companyMapper.toResponseList(savedCompanies, resolveContacts(savedCompanies));
     }
 
@@ -258,6 +266,43 @@ public class CompanyService {
         } catch (RuntimeException exception) {
             // A broken contact must never fail the company operation.
             return null;
+        }
+    }
+
+    /**
+     * Seeds the default roles of each newly created company by cloning the
+     * shared legacy roles, excluding the global {@code Root} role. Companies
+     * that already own a role with the same name are skipped, so repeated
+     * creation does not duplicate them.
+     *
+     * @param companies Newly persisted companies.
+     * @param createdBy Identifier of the user creating the companies.
+     */
+    private void seedDefaultRoles(List<Company> companies, String createdBy) {
+        List<Role> templates = roleRepository.findAllNotDeletedGlobal().stream()
+                .filter(role -> !AuthConstants.ROOT_ROLE_NAME.equalsIgnoreCase(role.getName()))
+                .toList();
+        if (templates.isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (Company company : companies) {
+            CompanyOid companyOid = CompanyOid.of(company.getId());
+            for (Role template : templates) {
+                if (roleRepository.findByNameAndCompany(template.getName(), companyOid).isPresent()) {
+                    continue;
+                }
+                roleRepository.save(Role.builder()
+                        .name(template.getName())
+                        .permissions(template.getPermissions())
+                        .isActive(template.getIsActive())
+                        .isDeleted(false)
+                        .createdDate(now)
+                        .updatedDate(now)
+                        .byUserOid(createdBy)
+                        .companyOid(companyOid)
+                        .build());
+            }
         }
     }
 }

@@ -175,6 +175,8 @@ public class UserService {
             isActive = false;
         }
 
+        validateRoleAssignment(roleId, effectiveCompanyOid);
+
         User user = userMapper.toEntity(request, hashedPassword, roleId, byUserOid, isActive);
         User savedUser = userRepository.save(user);
         return userMapper.toResponse(savedUser);
@@ -210,6 +212,11 @@ public class UserService {
         String hashedPassword = request.getPassword() != null
                 ? passwordEncoder.encode(request.getPassword())
                 : null;
+
+        String effectiveRoleId = request.getRoleId() != null ? request.getRoleId() : user.getRoleId();
+        String effectiveUserCompanyOid = request.getCompanyOid() != null
+                ? request.getCompanyOid() : user.getCompanyOid();
+        validateRoleAssignment(effectiveRoleId, effectiveUserCompanyOid);
 
         String updatedByUserOid = resolveSessionUserOid();
         User updatedUser = userRepository.save(
@@ -561,5 +568,22 @@ public class UserService {
                 resolveBranchReference(user)
         ));
         return response;
+    }
+
+    /**
+     * Validates that an assigned role is visible to the user's company: owned
+     * by it or shared legacy. Skipped when either value is absent, since a
+     * user without a company (root) is not scoped.
+     *
+     * @param roleId Role identifier, may be null.
+     * @param companyOid Company identifier, may be null.
+     */
+    private void validateRoleAssignment(String roleId, String companyOid) {
+        if (roleId == null || roleId.isBlank() || companyOid == null || companyOid.isBlank()) {
+            return;
+        }
+        roleRepository.findByIdAndCompanyOrGlobal(roleId, CompanyOid.of(companyOid))
+                .orElseThrow(() -> new InvalidRequestException(
+                        "Role not found", List.of("Role not found for the user company")));
     }
 }

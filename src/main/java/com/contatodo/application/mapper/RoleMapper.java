@@ -8,6 +8,7 @@ import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.domain.entities.Module;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.entities.RolePermission;
+import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.ModuleRepository;
 import org.springframework.stereotype.Component;
 
@@ -40,7 +41,7 @@ public class RoleMapper implements ResponseMapper<Role, RoleResponse> {
      * @param byUserOid Authenticated user identifier.
      * @return Role entity.
      */
-    public Role toEntity(CreateRoleRequest request, String byUserOid) {
+    public Role toEntity(CreateRoleRequest request, String byUserOid, CompanyOid companyOid) {
         LocalDateTime now = LocalDateTime.now();
         return Role.builder()
                 .name(request.getName())
@@ -50,6 +51,7 @@ public class RoleMapper implements ResponseMapper<Role, RoleResponse> {
                 .createdDate(now)
                 .updatedDate(now)
                 .byUserOid(byUserOid)
+                .companyOid(companyOid)
                 .build();
     }
 
@@ -61,7 +63,7 @@ public class RoleMapper implements ResponseMapper<Role, RoleResponse> {
      * @param updatedByUserOid Identifier of the user that last updated it.
      * @return New immutable role instance with the changes applied.
      */
-    public Role updateEntity(Role existing, UpdateRoleRequest request, String updatedByUserOid) {
+    public Role updateEntity(Role existing, UpdateRoleRequest request, String updatedByUserOid, CompanyOid companyOid) {
         return Role.builder()
                 .id(existing.getId())
                 .name(request.getName() != null ? request.getName() : existing.getName())
@@ -74,6 +76,7 @@ public class RoleMapper implements ResponseMapper<Role, RoleResponse> {
                 .updatedDate(LocalDateTime.now())
                 .byUserOid(existing.getByUserOid())
                 .updatedByUserOid(updatedByUserOid)
+                .companyOid(companyOid)
                 .build();
     }
 
@@ -94,6 +97,7 @@ public class RoleMapper implements ResponseMapper<Role, RoleResponse> {
         response.setUpdatedDate(role.getUpdatedDate());
         response.setByUserOid(role.getByUserOid());
         response.setUpdatedByUserOid(role.getUpdatedByUserOid());
+        response.setCompanyOid(role.getCompanyOid() != null ? role.getCompanyOid().value() : null);
         return response;
     }
 

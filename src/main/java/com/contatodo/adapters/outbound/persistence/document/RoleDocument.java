@@ -22,6 +22,7 @@ public class RoleDocument {
     private LocalDateTime updatedDate;
     private String byUserOid;
     private String updatedByUserOid;
+    private String companyOid;
 
     /**
      * Creates an empty role document.
@@ -125,5 +126,13 @@ public class RoleDocument {
 
     public void setUpdatedByUserOid(String updatedByUserOid) {
         this.updatedByUserOid = updatedByUserOid;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
     }
 }
