@@ -1,7 +1,13 @@
 package com.contatodo.application.dto.response;
 
+import java.util.List;
+
 /**
  * Response DTO for a product line belonging to a sale.
+ *
+ * <p>{@code promotions} carries the active deals of the product at read time,
+ * joined like an inner join: only lines whose product has one or more active
+ * promotions include them; the rest get an empty list.</p>
  */
 public class SaleProductResponse {
 
@@ -12,6 +18,7 @@ public class SaleProductResponse {
     private String unitOfMeasureName;
     private String unitOfMeasureAbbrev;
     private Double partialPrice;
+    private List<DealResponse> promotions;
 
     public String getProductOid() {
         return productOid;
@@ -67,5 +74,13 @@ public class SaleProductResponse {
 
     public void setPartialPrice(Double partialPrice) {
         this.partialPrice = partialPrice;
+    }
+
+    public List<DealResponse> getPromotions() {
+        return promotions;
+    }
+
+    public void setPromotions(List<DealResponse> promotions) {
+        this.promotions = promotions;
     }
 }
