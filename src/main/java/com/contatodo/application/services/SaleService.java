@@ -7,13 +7,16 @@ import com.contatodo.application.cursor.CursorPageAssembler;
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.application.dto.response.CursorPageResponse;
+import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
+import com.contatodo.application.mapper.DealMapper;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
+import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.entities.Expense;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
@@ -22,6 +25,7 @@ import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
+import com.contatodo.domain.repositories.DealRepository;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
@@ -59,12 +63,14 @@ public class SaleService {
     private final SaleRepository saleRepository;
     private final ExpenseRepository expenseRepository;
     private final ProductRepository productRepository;
+    private final DealRepository dealRepository;
     private final UserRepository userRepository;
     private final SaleValidator saleValidator;
     private final UnitOfMeasureValidator unitOfMeasureValidator;
     private final UnitOfMeasureRepository unitOfMeasureRepository;
     private final PackConversionService packConversionService;
     private final SaleMapper saleMapper;
+    private final DealMapper dealMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
     private final CompanyContextProvider companyContextProvider;
@@ -76,12 +82,14 @@ public class SaleService {
      * @param saleRepository Sale repository port.
      * @param expenseRepository Expense repository port used by the history summary.
      * @param productRepository Product repository port.
+     * @param dealRepository Deal repository port used to join promotions on reads.
      * @param userRepository User repository port.
      * @param saleValidator Sale validator.
      * @param unitOfMeasureValidator Unit of measure validator.
      * @param unitOfMeasureRepository Unit of measure repository used to join names on reads.
      * @param packConversionService Shared pack to base unit converter.
      * @param saleMapper Sale mapper.
+     * @param dealMapper Deal mapper used to join promotions on reads.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
      * @param companyContextProvider Session context provider used to validate the sale branch.
@@ -91,12 +99,14 @@ public class SaleService {
             SaleRepository saleRepository,
             ExpenseRepository expenseRepository,
             ProductRepository productRepository,
+            DealRepository dealRepository,
             UserRepository userRepository,
             SaleValidator saleValidator,
             UnitOfMeasureValidator unitOfMeasureValidator,
             UnitOfMeasureRepository unitOfMeasureRepository,
             PackConversionService packConversionService,
             SaleMapper saleMapper,
+            DealMapper dealMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyService companyService,
             CompanyContextProvider companyContextProvider,
@@ -105,12 +115,14 @@ public class SaleService {
         this.saleRepository = saleRepository;
         this.expenseRepository = expenseRepository;
         this.productRepository = productRepository;
+        this.dealRepository = dealRepository;
         this.userRepository = userRepository;
         this.saleValidator = saleValidator;
         this.unitOfMeasureValidator = unitOfMeasureValidator;
         this.unitOfMeasureRepository = unitOfMeasureRepository;
         this.packConversionService = packConversionService;
         this.saleMapper = saleMapper;
+        this.dealMapper = dealMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
         this.companyContextProvider = companyContextProvider;
@@ -589,8 +601,39 @@ public class SaleService {
         return saleMapper.toResponseListWithDetails(
                 sales,
                 loadUnitsOfMeasure(companyOid, sales),
-                loadProducts(companyOid, sales)
+                loadProducts(companyOid, sales),
+                loadPromotions(companyOid, sales)
         );
+    }
+
+    /**
+     * Loads the active promotions of the products referenced by the given
+     * sales, grouped by product identifier.
+     *
+     * <p>All active, non-deleted deals of the company are fetched once and
+     * filtered to the referenced products, so the join behaves like an inner
+     * join: a product line whose product has no active promotion gets an
+     * empty promotion list.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param sales Sales whose product promotions must be resolved.
+     * @return Active promotions keyed by product identifier.
+     */
+    private Map<String, List<DealResponse>> loadPromotions(CompanyOid companyOid, List<Sale> sales) {
+        Set<String> referencedOids = sales.stream()
+                .flatMap(sale -> sale.getProducts().stream())
+                .map(SaleProduct::getProductOid)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (referencedOids.isEmpty()) {
+            return Map.of();
+        }
+        return dealRepository.findActiveNotDeletedByCompany(companyOid).stream()
+                .filter(deal -> referencedOids.contains(deal.getProductOid()))
+                .collect(Collectors.groupingBy(
+                        Deal::getProductOid,
+                        Collectors.mapping(dealMapper::toResponse, Collectors.toList())
+                ));
     }
 
     /**

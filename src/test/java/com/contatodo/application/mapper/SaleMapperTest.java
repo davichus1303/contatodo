@@ -1,5 +1,6 @@
 package com.contatodo.application.mapper;
 
+import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
@@ -76,7 +77,8 @@ class SaleMapperTest {
                 Map.of(
                         "product-0", currentProduct("product-0", "Current Cafe"),
                         "product-1", currentProduct("product-1", "Current Sugar")
-                )
+                ),
+                Map.of()
         );
 
         assertEquals(
@@ -93,17 +95,36 @@ class SaleMapperTest {
 
     @Test
     void keepsTheStoredProductNameWhenTheProductIsMissing() {
-        SaleResponse response = mapper.toResponseWithDetails(sale("uom-1"), Map.of(), Map.of());
+        SaleResponse response = mapper.toResponseWithDetails(sale("uom-1"), Map.of(), Map.of(), Map.of());
 
         assertEquals("Stored name 0", response.getProducts().get(0).getProductName());
     }
 
     @Test
     void keepsUnitFieldsNullForLegacyLinesWithoutUnit() {
-        SaleResponse response = mapper.toResponseWithDetails(sale((String) null), Map.of(), Map.of());
+        SaleResponse response = mapper.toResponseWithDetails(sale((String) null), Map.of(), Map.of(), Map.of());
 
         assertEquals(null, response.getProducts().get(0).getUnitOfMeasureName());
         assertEquals(null, response.getProducts().get(0).getUnitOfMeasureAbbrev());
+    }
+
+    @Test
+    void joinsTheActivePromotionsOfEachProduct() {
+        DealResponse promo = new DealResponse();
+        promo.setId("deal-1");
+        promo.setProductOid("product-0");
+        promo.setQuantity(2.0);
+        promo.setPrice(25.0);
+
+        SaleResponse response = mapper.toResponseWithDetails(
+                sale("uom-1", "uom-2"),
+                Map.of(),
+                Map.of(),
+                Map.of("product-0", List.of(promo))
+        );
+
+        assertEquals(List.of(promo), response.getProducts().get(0).getPromotions());
+        assertEquals(List.of(), response.getProducts().get(1).getPromotions());
     }
 
     @Test
@@ -114,6 +135,7 @@ class SaleMapperTest {
                         "uom-1", unit("uom-1", "Kilogramo", "kg"),
                         "uom-2", unit("uom-2", "Unidad", "u")
                 ),
+                Map.of(),
                 Map.of()
         );
 

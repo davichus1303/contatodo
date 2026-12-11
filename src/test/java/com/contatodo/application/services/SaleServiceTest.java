@@ -7,6 +7,7 @@ import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
+import com.contatodo.application.mapper.DealMapper;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
@@ -15,11 +16,14 @@ import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Expense;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.application.dto.response.DealResponse;
+import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ProductBranch;
+import com.contatodo.domain.repositories.DealRepository;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
@@ -78,6 +82,9 @@ class SaleServiceTest {
     private ProductRepository productRepository;
 
     @Mock
+    private DealRepository dealRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
@@ -90,6 +97,9 @@ class SaleServiceTest {
 
     @Mock
     private SaleMapper saleMapper;
+
+    @Mock
+    private DealMapper dealMapper;
 
     @Mock
     private AuthenticatedUserProvider authenticatedUserProvider;
@@ -106,9 +116,9 @@ class SaleServiceTest {
     void setUp() {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
         saleService = new SaleService(
-                saleRepository, expenseRepository, productRepository, userRepository,
+                saleRepository, expenseRepository, productRepository, dealRepository, userRepository,
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
-                new PackConversionService(), saleMapper,
+                new PackConversionService(), saleMapper, dealMapper,
                 authenticatedUserProvider, companyService, companyContextProvider,
                 new ReadThroughCache(new ConcurrentMapCacheManager())
         );
@@ -312,7 +322,7 @@ class SaleServiceTest {
     void getTodaySalesDelegatesCompanyResolutionAndQueriesWithTheResult() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
         when(saleRepository.findBySaleDate(eq(CompanyOid.of("resolved-company")), any())).thenReturn(List.of());
-        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
 
         saleService.getTodaySales("param-company");
 
@@ -339,7 +349,7 @@ class SaleServiceTest {
                         .isDeleted(false)
                         .build()
         ));
-        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of(new SaleResponse()));
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of(new SaleResponse()));
 
         saleService.getTodaySales(null);
 
@@ -347,9 +357,52 @@ class SaleServiceTest {
         ArgumentCaptor<Map<String, UnitOfMeasure>> unitsCaptor = ArgumentCaptor.forClass(Map.class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Product>> productsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(saleMapper).toResponseListWithDetails(eq(List.of(sale)), unitsCaptor.capture(), productsCaptor.capture());
+        verify(saleMapper).toResponseListWithDetails(eq(List.of(sale)), unitsCaptor.capture(), productsCaptor.capture(), any());
         assertEquals("Kilogramo", unitsCaptor.getValue().get("uom-1").getName());
         assertEquals("Cafe", productsCaptor.getValue().get("product-1").getName());
+    }
+
+    @Test
+    void getTodaySalesJoinsOnlyThePromotionsOfReferencedProducts() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        Sale sale = storedSale("product-1", "uom-1");
+        Deal referencedDeal = Deal.builder()
+                .id("deal-1")
+                .productOid("product-1")
+                .unitOfMeasureOid("uom-1")
+                .quantity(2.0)
+                .price(25.0)
+                .companyOid("company-1")
+                .isActive(true)
+                .isDelete(false)
+                .build();
+        Deal unrelatedDeal = Deal.builder()
+                .id("deal-2")
+                .productOid("product-9")
+                .unitOfMeasureOid("uom-1")
+                .quantity(3.0)
+                .price(10.0)
+                .companyOid("company-1")
+                .isActive(true)
+                .isDelete(false)
+                .build();
+        DealResponse promotion = new DealResponse();
+        promotion.setId("deal-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findBySaleDate(eq(companyOid), any())).thenReturn(List.of(sale));
+        when(dealRepository.findActiveNotDeletedByCompany(companyOid))
+                .thenReturn(List.of(referencedDeal, unrelatedDeal));
+        when(dealMapper.toResponse(referencedDeal)).thenReturn(promotion);
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of(new SaleResponse()));
+
+        saleService.getTodaySales(null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, List<DealResponse>>> promotionsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(saleMapper).toResponseListWithDetails(
+                eq(List.of(sale)), any(), any(), promotionsCaptor.capture());
+        assertEquals(Map.of("product-1", List.of(promotion)), promotionsCaptor.getValue());
+        verify(dealMapper, never()).toResponse(unrelatedDeal);
     }
 
     @Test
@@ -358,7 +411,7 @@ class SaleServiceTest {
         Sale sale = storedSale("product-1", null);
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(saleRepository.findBySaleDate(eq(companyOid), any())).thenReturn(List.of(sale));
-        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of(new SaleResponse()));
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of(new SaleResponse()));
 
         saleService.getTodaySales(null);
 
@@ -385,7 +438,7 @@ class SaleServiceTest {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
         when(saleRepository.findBySaleDateBetween(eq(CompanyOid.of("param-company")), any(), any()))
                 .thenReturn(List.of());
-        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
 
         saleService.getSalesByDateRange("param-company", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
 
@@ -487,7 +540,7 @@ class SaleServiceTest {
                 eq(companyOid), any(), any(), eq("cafe"), eq("total"), eq(false),
                 isNull(), isNull(), isNull(), eq(3), eq(true)))
                 .thenReturn(fetched);
-        when(saleMapper.toResponseListWithDetails(any(), any(), any()))
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any()))
                 .thenReturn(List.of(new SaleResponse(), new SaleResponse()));
 
         CursorPageResponse<SaleResponse> response = saleService.getSalesHistoryPage(
@@ -530,7 +583,7 @@ class SaleServiceTest {
                         saleForHistoryPage("s6", boundary.plusMinutes(1), 60.0),
                         saleForHistoryPage("s7", boundary.plusMinutes(2), 70.0)
                 ));
-        when(saleMapper.toResponseListWithDetails(any(), any(), any()))
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any()))
                 .thenReturn(List.of(new SaleResponse(), new SaleResponse()));
 
         CursorPageResponse<SaleResponse> response = saleService.getSalesHistoryPage(
@@ -555,7 +608,7 @@ class SaleServiceTest {
                 eq(companyOid), any(), any(), any(), eq("total"), eq(true),
                 eq(250.5), isNull(), eq("s9"), eq(11), eq(true)))
                 .thenReturn(List.of());
-        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
 
         saleService.getSalesHistoryPage(
                 null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
@@ -574,7 +627,7 @@ class SaleServiceTest {
                 eq(companyOid), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of());
-        when(saleMapper.toResponseListWithDetails(any(), any(), any())).thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
 
         saleService.getSalesHistoryPage(
                 null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
