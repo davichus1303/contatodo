@@ -54,7 +54,6 @@ import java.util.function.Function;
 @Service
 public class AcquisitionService {
 
-    private static final String UNKNOWN_NAME = "Unknown";
 
     private final AcquisitionRepository acquisitionRepository;
     private final ProductRepository productRepository;
@@ -307,11 +306,10 @@ public class AcquisitionService {
      * Computes the aggregated totals of the acquisitions within a date range.
      *
      * <p>The totals are computed over the whole range instead of the visible
-     * page, so paginating the list does not skew them. The classification
-     * matches the historical frontend behavior: acquisitions with an unknown
-     * product name are counted as investment, the rest as expenses. Identical
-     * ranges are served from the cache until they are written or the hourly
-     * expiry is reached.</p>
+     * page, so paginating the list does not skew them. Acquisitions whose type
+     * affects inventory count as investment; the rest count as expenses.
+     * Identical ranges are served from the cache until they are written or the
+     * hourly expiry is reached.</p>
      *
      * @param requestedCompanyOid Company requested by the caller.
      * @param startDate Optional start date.
@@ -354,12 +352,14 @@ public class AcquisitionService {
                 endDate
         );
 
+        Map<String, AcquisitionType> typesByOid = resolveAcquisitionTypes(acquisitions);
+
         double totalInvestment = 0.0;
         double totalExpenses = 0.0;
-        for (AcquisitionResponse response : toResponses(acquisitions)) {
-            double realCost = response.getRealCost() != null ? response.getRealCost() : 0.0;
-            String productName = response.getProductName();
-            if (productName == null || productName.isBlank() || UNKNOWN_NAME.equals(productName)) {
+        for (Acquisition acquisition : acquisitions) {
+            double realCost = acquisition.getRealCost() != null ? acquisition.getRealCost() : 0.0;
+            AcquisitionType acquisitionType = typesByOid.get(acquisition.getAcquisitionTypeOid());
+            if (acquisitionType != null && acquisitionType.affectsInventory()) {
                 totalInvestment += realCost;
             } else {
                 totalExpenses += realCost;
@@ -574,6 +574,24 @@ public class AcquisitionService {
             }
         }
         return names;
+    }
+
+    /**
+     * Resolves the acquisition types referenced by the given acquisitions,
+     * looking each OID up at most once.
+     *
+     * @param acquisitions List of acquisitions.
+     * @return Map of acquisition type OIDs to entities.
+     */
+    private Map<String, AcquisitionType> resolveAcquisitionTypes(List<Acquisition> acquisitions) {
+        Map<String, AcquisitionType> types = new HashMap<>();
+        for (Acquisition acquisition : acquisitions) {
+            String oid = acquisition.getAcquisitionTypeOid();
+            if (oid != null && !types.containsKey(oid)) {
+                acquisitionTypeRepository.findById(oid).ifPresent(type -> types.put(oid, type));
+            }
+        }
+        return types;
     }
 
     /**
