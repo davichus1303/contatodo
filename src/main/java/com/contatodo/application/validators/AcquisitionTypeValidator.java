@@ -3,6 +3,7 @@ package com.contatodo.application.validators;
 import com.contatodo.application.dto.request.CreateAcquisitionTypeRequest;
 import com.contatodo.application.dto.request.UpdateAcquisitionTypeRequest;
 import com.contatodo.domain.entities.AcquisitionType;
+import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.AcquisitionTypeRepository;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
@@ -33,16 +34,17 @@ public class AcquisitionTypeValidator {
      * Validates a create acquisition type request.
      *
      * @param request Create acquisition type request.
+     * @param companyOid Owning company the type will belong to.
      * @throws InvalidRequestException if validation fails.
      */
-    public void validateCreateRequest(CreateAcquisitionTypeRequest request) {
+    public void validateCreateRequest(CreateAcquisitionTypeRequest request, CompanyOid companyOid) {
         if (request.getName() == null || request.getName().trim().isEmpty()) {
             throw new InvalidRequestException(ResponseConstants.VALIDATION_ERROR_MESSAGE, Collections.singletonList("Name is required"));
         }
 
-        acquisitionTypeRepository.findByName(request.getName()).ifPresent(existing -> {
+        acquisitionTypeRepository.findByNameAndCompany(request.getName(), companyOid).ifPresent(existing -> {
             if (existing.getIsActive() && !existing.getIsDeleted()) {
-                throw new InvalidRequestException(ResponseConstants.VALIDATION_ERROR_MESSAGE, 
+                throw new InvalidRequestException(ResponseConstants.VALIDATION_ERROR_MESSAGE,
                     Collections.singletonList("An active acquisition type with this name already exists"));
             }
         });
@@ -53,9 +55,10 @@ public class AcquisitionTypeValidator {
      *
      * @param request Update acquisition type request.
      * @param existingAcquisitionType Existing acquisition type entity.
+     * @param companyOid Owning company the type will belong to.
      * @throws InvalidRequestException if validation fails.
      */
-    public void validateUpdateRequest(UpdateAcquisitionTypeRequest request, AcquisitionType existingAcquisitionType) {
+    public void validateUpdateRequest(UpdateAcquisitionTypeRequest request, AcquisitionType existingAcquisitionType, CompanyOid companyOid) {
         List<String> errors = new ArrayList<>();
 
         if (existingAcquisitionType == null) {
@@ -70,9 +73,9 @@ public class AcquisitionTypeValidator {
             if (request.getName().trim().isEmpty()) {
                 errors.add("Name cannot be empty");
             } else {
-                acquisitionTypeRepository.findByName(request.getName()).ifPresent(existing -> {
-                    if (!existing.getId().equals(existingAcquisitionType.getId()) 
-                        && existing.getIsActive() 
+                acquisitionTypeRepository.findByNameAndCompany(request.getName(), companyOid).ifPresent(existing -> {
+                    if (!existing.getId().equals(existingAcquisitionType.getId())
+                        && existing.getIsActive()
                         && !existing.getIsDeleted()) {
                         errors.add("An active acquisition type with this name already exists");
                     }

@@ -293,7 +293,8 @@ class AcquisitionServiceTest {
                 .byUserOid("user-1")
                 .build();
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
-        when(acquisitionTypeRepository.findById("type-1")).thenReturn(Optional.of(acquisitionType));
+        when(acquisitionTypeRepository.findByIdAndCompanyOrGlobal(eq("type-1"), any()))
+                .thenReturn(Optional.of(acquisitionType));
         when(unitOfMeasureRepository.findActiveByCompany(companyOid))
                 .thenReturn(List.of(unitOfMeasure("uom-1")));
         when(acquisitionMapper.toEntity(any(), any(), any(), any(), any())).thenReturn(savedAcquisition);
@@ -354,7 +355,8 @@ class AcquisitionServiceTest {
 
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
         when(companyService.resolveCompanyOid(any())).thenReturn(CompanyOid.of("company-1"));
-        when(acquisitionTypeRepository.findById("type-1")).thenReturn(Optional.of(acquisitionType));
+        when(acquisitionTypeRepository.findByIdAndCompanyOrGlobal(eq("type-1"), any()))
+                .thenReturn(Optional.of(acquisitionType));
         when(unitOfMeasureRepository.findActiveByCompany(CompanyOid.of("company-1")))
                 .thenReturn(List.of(unitOfMeasure("uom-1")));
         when(acquisitionMapper.toEntity(any(), any(), any(), any(), any())).thenReturn(savedAcquisition);
@@ -386,7 +388,8 @@ class AcquisitionServiceTest {
 
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
         when(companyService.resolveCompanyOid(any())).thenReturn(CompanyOid.of("company-1"));
-        when(acquisitionTypeRepository.findById("type-1")).thenReturn(Optional.of(acquisitionType));
+        when(acquisitionTypeRepository.findByIdAndCompanyOrGlobal(eq("type-1"), any()))
+                .thenReturn(Optional.of(acquisitionType));
         when(unitOfMeasureRepository.findActiveByCompany(CompanyOid.of("company-1")))
                 .thenReturn(List.of(unitOfMeasure("uom-1")));
 
@@ -419,7 +422,8 @@ class AcquisitionServiceTest {
 
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
         when(companyService.resolveCompanyOid(any())).thenReturn(CompanyOid.of("company-1"));
-        when(acquisitionTypeRepository.findById("type-1")).thenReturn(Optional.of(acquisitionType));
+        when(acquisitionTypeRepository.findByIdAndCompanyOrGlobal(eq("type-1"), any()))
+                .thenReturn(Optional.of(acquisitionType));
         when(unitOfMeasureRepository.findActiveByCompany(CompanyOid.of("company-1")))
                 .thenReturn(List.of(unitOfMeasure("uom-1")));
 
@@ -469,7 +473,8 @@ class AcquisitionServiceTest {
 
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
         when(companyService.resolveCompanyOid(any())).thenReturn(companyOid);
-        when(acquisitionTypeRepository.findById("type-1")).thenReturn(Optional.of(acquisitionType));
+        when(acquisitionTypeRepository.findByIdAndCompanyOrGlobal(eq("type-1"), any()))
+                .thenReturn(Optional.of(acquisitionType));
         when(unitOfMeasureRepository.findActiveByCompany(companyOid))
                 .thenReturn(List.of(unitOfMeasure("uom-pack", true)));
         when(unitOfMeasureRepository.findActiveByCompanyAndOid(companyOid, "uom-pack"))
@@ -523,7 +528,8 @@ class AcquisitionServiceTest {
 
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
         when(companyService.resolveCompanyOid(any())).thenReturn(companyOid);
-        when(acquisitionTypeRepository.findById("type-1")).thenReturn(Optional.of(acquisitionType));
+        when(acquisitionTypeRepository.findByIdAndCompanyOrGlobal(eq("type-1"), any()))
+                .thenReturn(Optional.of(acquisitionType));
         when(unitOfMeasureRepository.findActiveByCompany(companyOid))
                 .thenReturn(List.of(unitOfMeasure("uom-1")));
         when(unitOfMeasureRepository.findActiveByCompanyAndOid(companyOid, "uom-1"))

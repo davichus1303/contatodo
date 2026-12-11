@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -52,13 +53,17 @@ public class AcquisitionTypeController {
     }
 
     /**
-     * Retrieves all active and non-deleted acquisition types.
+     * Retrieves all active and non-deleted acquisition types visible to the
+     * session company, or to the requested company when the session has none.
      *
+     * @param companyOid Owning company, used when the session has no company claim.
      * @return List of acquisition types.
      */
     @GetMapping
-    public ResponseEntity<ApiResponse<List<AcquisitionTypeResponse>>> getActiveAcquisitionTypes() {
-        List<AcquisitionTypeResponse> acquisitionTypes = acquisitionTypeService.getActiveAcquisitionTypes();
+    public ResponseEntity<ApiResponse<List<AcquisitionTypeResponse>>> getActiveAcquisitionTypes(
+            @RequestParam(required = false) String companyOid
+    ) {
+        List<AcquisitionTypeResponse> acquisitionTypes = acquisitionTypeService.getActiveAcquisitionTypes(companyOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, acquisitionTypes);
     }
 
@@ -82,24 +87,30 @@ public class AcquisitionTypeController {
      * Logically deletes an acquisition type.
      *
      * @param id Acquisition type ID.
+     * @param companyOid Owning company, used when the session has no company claim.
      * @return Deleted acquisition type response.
      */
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<AcquisitionTypeResponse>> deleteAcquisitionType(
-            @PathVariable String id
+            @PathVariable String id,
+            @RequestParam(required = false) String companyOid
     ) {
-        AcquisitionTypeResponse acquisitionType = acquisitionTypeService.deleteAcquisitionType(id);
+        AcquisitionTypeResponse acquisitionType = acquisitionTypeService.deleteAcquisitionType(id, companyOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, acquisitionType);
     }
 
     /**
-     * Retrieves all non-deleted acquisition types (both active and inactive) for administration.
+     * Retrieves all non-deleted acquisition types (both active and inactive)
+     * visible to the session company for administration.
      *
+     * @param companyOid Owning company, used when the session has no company claim.
      * @return List of acquisition types ordered by name.
      */
     @GetMapping("/admin/all")
-    public ResponseEntity<ApiResponse<List<AcquisitionTypeResponse>>> getAllNotDeletedAcquisitionTypes() {
-        List<AcquisitionTypeResponse> acquisitionTypes = acquisitionTypeService.getAllNotDeletedAcquisitionTypes();
+    public ResponseEntity<ApiResponse<List<AcquisitionTypeResponse>>> getAllNotDeletedAcquisitionTypes(
+            @RequestParam(required = false) String companyOid
+    ) {
+        List<AcquisitionTypeResponse> acquisitionTypes = acquisitionTypeService.getAllNotDeletedAcquisitionTypes(companyOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, acquisitionTypes);
     }
 }
