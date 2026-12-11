@@ -252,7 +252,6 @@ class AcquisitionServiceTest {
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(acquisitionRepository.findByAcquisitionDateBetween(eq(companyOid), any(), any()))
                 .thenReturn(List.of());
-        when(acquisitionMapper.toResponseList(any(), any(), any())).thenReturn(List.of());
 
         acquisitionService.getAcquisitionsSummary(null, null, null);
         acquisitionService.getAcquisitionsSummary(null, null, null);
@@ -267,7 +266,6 @@ class AcquisitionServiceTest {
         when(companyService.resolveCompanyOid(any())).thenReturn(companyOid);
         when(acquisitionRepository.findByAcquisitionDateBetween(eq(companyOid), any(), any()))
                 .thenReturn(List.of());
-        when(acquisitionMapper.toResponseList(any(), any(), any())).thenReturn(List.of());
 
         acquisitionService.getAcquisitionsSummary(null, null, null);
 
@@ -309,16 +307,36 @@ class AcquisitionServiceTest {
     @Test
     void getAcquisitionsSummaryComputesTotalsOverTheWholeRange() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
-        when(acquisitionRepository.findByAcquisitionDateBetween(
-                eq(CompanyOid.of("resolved-company")), any(), any())).thenReturn(List.of());
 
-        AcquisitionResponse expense = new AcquisitionResponse();
-        expense.setProductName("Fuel");
-        expense.setRealCost(100.0);
-        AcquisitionResponse investment = new AcquisitionResponse();
-        investment.setProductName("Unknown");
-        investment.setRealCost(40.0);
-        when(acquisitionMapper.toResponseList(any(), any(), any())).thenReturn(List.of(expense, investment));
+        Acquisition expense = Acquisition.builder()
+                .id("a-1")
+                .acquisitionTypeOid("type-expense")
+                .productName("Fuel")
+                .quantity(1)
+                .realCost(100.0)
+                .acquisitionDate(LocalDateTime.now())
+                .byUserOid("user-1")
+                .build();
+        Acquisition investment = Acquisition.builder()
+                .id("a-2")
+                .acquisitionTypeOid("type-inventory")
+                .productName("Mercancia")
+                .quantity(1)
+                .realCost(40.0)
+                .acquisitionDate(LocalDateTime.now())
+                .byUserOid("user-1")
+                .build();
+        when(acquisitionRepository.findByAcquisitionDateBetween(
+                eq(CompanyOid.of("resolved-company")), any(), any()))
+                .thenReturn(List.of(expense, investment));
+        when(acquisitionTypeRepository.findById("type-expense"))
+                .thenReturn(Optional.of(AcquisitionType.builder()
+                        .id("type-expense").name("Fuel").byUserOid("user-1")
+                        .affectsInventory(false).build()));
+        when(acquisitionTypeRepository.findById("type-inventory"))
+                .thenReturn(Optional.of(AcquisitionType.builder()
+                        .id("type-inventory").name("Mercancia").byUserOid("user-1")
+                        .affectsInventory(true).build()));
 
         AcquisitionSummaryResponse summary =
                 acquisitionService.getAcquisitionsSummary("param-company", null, null);
