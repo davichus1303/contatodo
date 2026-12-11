@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.shared.constants.ValidationConstants;
 import com.contatodo.shared.utils.EntityValidation;
 
@@ -21,6 +22,7 @@ public final class AcquisitionType {
     private final Boolean isActive;
     private final Boolean isDeleted;
     private final Boolean affectsInventory;
+    private final CompanyOid companyOid;
     private final LocalDateTime createdDate;
     private final LocalDateTime updatedDate;
 
@@ -38,6 +40,7 @@ public final class AcquisitionType {
         this.isActive = builder.isActive;
         this.isDeleted = builder.isDeleted;
         this.affectsInventory = builder.affectsInventory;
+        this.companyOid = builder.companyOid;
         this.createdDate = builder.createdDate;
         this.updatedDate = builder.updatedDate;
     }
@@ -106,6 +109,10 @@ public final class AcquisitionType {
         return affectsInventory;
     }
 
+    public CompanyOid getCompanyOid() {
+        return companyOid;
+    }
+
     public LocalDateTime getCreatedDate() {
         return createdDate;
     }
@@ -129,6 +136,7 @@ public final class AcquisitionType {
                 .isActive(isActive)
                 .isDeleted(isDeleted)
                 .affectsInventory(affectsInventory)
+                .companyOid(companyOid)
                 .createdDate(createdDate)
                 .updatedDate(updatedDate);
     }
@@ -146,6 +154,7 @@ public final class AcquisitionType {
         private Boolean isActive;
         private Boolean isDeleted;
         private Boolean affectsInventory;
+        private CompanyOid companyOid;
         private LocalDateTime createdDate;
         private LocalDateTime updatedDate;
 
@@ -234,6 +243,17 @@ public final class AcquisitionType {
          */
         public Builder affectsInventory(Boolean affectsInventory) {
             this.affectsInventory = affectsInventory;
+            return this;
+        }
+
+        /**
+         * Sets the owning company identifier.
+         *
+         * @param companyOid Company identifier; null for shared legacy types.
+         * @return This builder.
+         */
+        public Builder companyOid(CompanyOid companyOid) {
+            this.companyOid = companyOid;
             return this;
         }
 

@@ -20,6 +20,7 @@ public class AcquisitionTypeDocument {
     private Boolean isActive;
     private Boolean isDeleted;
     private Boolean affectsInventory;
+    private String companyOid;
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
 
@@ -85,6 +86,14 @@ public class AcquisitionTypeDocument {
 
     public void setAffectsInventory(Boolean affectsInventory) {
         this.affectsInventory = affectsInventory;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
     }
 
     public LocalDateTime getCreatedDate() {

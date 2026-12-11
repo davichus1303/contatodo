@@ -1,12 +1,16 @@
 package com.contatodo.domain.repositories;
 
 import com.contatodo.domain.entities.AcquisitionType;
+import com.contatodo.domain.model.CompanyOid;
 
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Repository port for acquisition types.
+ *
+ * <p>Reads are scoped strictly to the owning {@code companyOid}; types without
+ * one are shared legacy records that stay invisible until claimed.</p>
  */
 public interface AcquisitionTypeRepository {
 
@@ -19,7 +23,7 @@ public interface AcquisitionTypeRepository {
     AcquisitionType save(AcquisitionType acquisitionType);
 
     /**
-     * Finds an acquisition type by ID.
+     * Finds an acquisition type by ID regardless of company.
      *
      * @param id Acquisition type ID.
      * @return Optional acquisition type.
@@ -27,24 +31,38 @@ public interface AcquisitionTypeRepository {
     Optional<AcquisitionType> findById(String id);
 
     /**
-     * Finds all active and non-deleted acquisition types.
+     * Finds all active and non-deleted acquisition types owned by a company.
      *
+     * @param companyOid Owning company identifier.
      * @return List of active acquisition types.
      */
-    List<AcquisitionType> findActiveAndNotDeleted();
+    List<AcquisitionType> findActiveAndNotDeletedByCompany(CompanyOid companyOid);
 
     /**
-     * Finds an acquisition type by name.
+     * Finds an acquisition type by name owned by a company.
      *
      * @param name Acquisition type name.
+     * @param companyOid Owning company identifier.
      * @return Optional acquisition type.
      */
-    Optional<AcquisitionType> findByName(String name);
+    Optional<AcquisitionType> findByNameAndCompany(String name, CompanyOid companyOid);
 
     /**
-     * Finds all acquisition types that are not deleted (both active and inactive).
+     * Finds an acquisition type by ID within the company visibility scope,
+     * including shared legacy types so they can still be claimed on update.
      *
+     * @param id Acquisition type ID.
+     * @param companyOid Owning company identifier.
+     * @return Optional acquisition type.
+     */
+    Optional<AcquisitionType> findByIdAndCompanyOrGlobal(String id, CompanyOid companyOid);
+
+    /**
+     * Finds all non-deleted acquisition types owned by a company (both active
+     * and inactive), ordered by name.
+     *
+     * @param companyOid Owning company identifier.
      * @return List of non-deleted acquisition types ordered by name.
      */
-    List<AcquisitionType> findAllNotDeleted();
+    List<AcquisitionType> findAllNotDeletedByCompany(CompanyOid companyOid);
 }

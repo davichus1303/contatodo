@@ -119,7 +119,7 @@ public class AcquisitionService {
         String userOid = authenticatedUserProvider.getCurrentUserOid();
         CompanyOid companyOid = companyService.resolveCompanyOid(request.getCompanyOid());
 
-        AcquisitionType acquisitionType = findAcquisitionType(request.getAcquisitionTypeOid());
+        AcquisitionType acquisitionType = findAcquisitionType(request.getAcquisitionTypeOid(), companyOid);
         boolean affectsInventory = acquisitionType.affectsInventory();
 
         if (affectsInventory) {
@@ -539,8 +539,12 @@ public class AcquisitionService {
      * @return Acquisition type entity.
      * @throws ResourceNotFoundException if the type does not exist.
      */
-    private AcquisitionType findAcquisitionType(String acquisitionTypeOid) {
-        return acquisitionTypeRepository.findById(acquisitionTypeOid)
+    private AcquisitionType findAcquisitionType(String acquisitionTypeOid, CompanyOid companyOid) {
+        if (companyOid == null) {
+            return acquisitionTypeRepository.findById(acquisitionTypeOid)
+                    .orElseThrow(() -> new ResourceNotFoundException(AcquisitionTypeConstants.NOT_FOUND_ERROR));
+        }
+        return acquisitionTypeRepository.findByIdAndCompanyOrGlobal(acquisitionTypeOid, companyOid)
                 .orElseThrow(() -> new ResourceNotFoundException(AcquisitionTypeConstants.NOT_FOUND_ERROR));
     }
 
