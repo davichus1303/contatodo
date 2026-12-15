@@ -8,6 +8,7 @@ public class ModuleResponse {
     private String id;
     private String name;
     private String link;
+    private String category;
 
     /**
      * Creates an empty module response.
@@ -50,5 +51,13 @@ public class ModuleResponse {
 
     public void setLink(String link) {
         this.link = link;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 }
