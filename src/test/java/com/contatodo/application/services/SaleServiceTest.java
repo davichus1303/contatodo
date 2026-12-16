@@ -2,6 +2,7 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.cache.ReadThroughCache;
 import com.contatodo.application.cursor.CursorCodec;
+import com.contatodo.application.dto.request.CreateSalePaymentMethodRequest;
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.application.dto.response.CursorPageResponse;
@@ -179,6 +180,14 @@ class SaleServiceTest {
         product.setUnitOfMeasureOid("uom-1");
         product.setPartialPrice(partialPrice);
         return product;
+    }
+
+    private CreateSalePaymentMethodRequest paymentMethodRequest(String oid, String name, Double amount) {
+        CreateSalePaymentMethodRequest paymentMethod = new CreateSalePaymentMethodRequest();
+        paymentMethod.setOid(oid);
+        paymentMethod.setName(name);
+        paymentMethod.setAmount(amount);
+        return paymentMethod;
     }
 
     private CreateSaleRequest saleRequest(Double partialPrice) {
@@ -683,6 +692,35 @@ class SaleServiceTest {
         assertEquals(2, saleCaptor.getValue().getProducts().get(0).getQuantity());
         assertEquals("user-1", saleCaptor.getValue().getUserOid());
         assertEquals(expected, response);
+    }
+
+    @Test
+    void createSalePersistsTheRequestedPaymentMethods() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithStock(5)));
+        stubValidUnit();
+        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        CreateSaleRequest request = saleRequest(40.0);
+        request.setPaymentMethods(List.of(
+                paymentMethodRequest("pm-1", "Cash", 15.0),
+                paymentMethodRequest("pm-2", "Card", 25.0)
+        ));
+        saleService.createSale(request);
+
+        ArgumentCaptor<Sale> saleCaptor = ArgumentCaptor.forClass(Sale.class);
+        verify(saleRepository).save(saleCaptor.capture());
+        assertEquals(2, saleCaptor.getValue().getPaymentMethods().size());
+        assertEquals("pm-1", saleCaptor.getValue().getPaymentMethods().get(0).getOid());
+        assertEquals("Cash", saleCaptor.getValue().getPaymentMethods().get(0).getName());
+        assertEquals(15.0, saleCaptor.getValue().getPaymentMethods().get(0).getAmount());
+        assertEquals("pm-2", saleCaptor.getValue().getPaymentMethods().get(1).getOid());
+        assertEquals("Card", saleCaptor.getValue().getPaymentMethods().get(1).getName());
+        assertEquals(25.0, saleCaptor.getValue().getPaymentMethods().get(1).getAmount());
     }
 
     @Test
