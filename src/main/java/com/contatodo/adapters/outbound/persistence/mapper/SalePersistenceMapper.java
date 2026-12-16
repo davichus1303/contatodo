@@ -1,8 +1,10 @@
 package com.contatodo.adapters.outbound.persistence.mapper;
 
 import com.contatodo.adapters.outbound.persistence.document.SaleDocument;
+import com.contatodo.adapters.outbound.persistence.document.SalePaymentMethodDocument;
 import com.contatodo.adapters.outbound.persistence.document.SaleProductDocument;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SalePaymentMethod;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
@@ -29,6 +31,7 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
         document.setProducts(sale.getProducts().stream()
                 .map(this::toProductDocument)
                 .toList());
+        document.setPaymentMethods(toPaymentMethodDocuments(sale.getPaymentMethods()));
         document.setUserOid(sale.getUserOid());
         document.setByUserOid(sale.getByUserOid());
         document.setCompanyOid(sale.getCompanyOid() != null
@@ -57,6 +60,7 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
                 .id(document.getId())
                 .saleNumber(document.getSaleNumber())
                 .products(toProducts(document))
+                .paymentMethods(toPaymentMethods(document.getPaymentMethods()))
                 .userOid(document.getUserOid())
                 .byUserOid(document.getByUserOid())
                 .companyOid(document.getCompanyOid() != null
@@ -104,6 +108,40 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
                 .partialPrice(document.getPartialPrice())
                 .unitRealCost(toMoney(document.getUnitRealCost()))
                 .unitPublicCost(toMoney(document.getUnitPublicCost()))
+                .build();
+    }
+
+    private List<SalePaymentMethodDocument> toPaymentMethodDocuments(List<SalePaymentMethod> paymentMethods) {
+        if (paymentMethods == null || paymentMethods.isEmpty()) {
+            return null;
+        }
+        return paymentMethods.stream()
+                .map(this::toPaymentMethodDocument)
+                .toList();
+    }
+
+    private SalePaymentMethodDocument toPaymentMethodDocument(SalePaymentMethod paymentMethod) {
+        SalePaymentMethodDocument document = new SalePaymentMethodDocument();
+        document.setOid(paymentMethod.getOid());
+        document.setName(paymentMethod.getName());
+        document.setAmount(paymentMethod.getAmount());
+        return document;
+    }
+
+    private List<SalePaymentMethod> toPaymentMethods(List<SalePaymentMethodDocument> paymentMethodDocuments) {
+        if (paymentMethodDocuments == null || paymentMethodDocuments.isEmpty()) {
+            return null;
+        }
+        return paymentMethodDocuments.stream()
+                .map(this::toPaymentMethod)
+                .toList();
+    }
+
+    private SalePaymentMethod toPaymentMethod(SalePaymentMethodDocument document) {
+        return SalePaymentMethod.builder()
+                .oid(document.getOid())
+                .name(document.getName())
+                .amount(document.getAmount())
                 .build();
     }
 

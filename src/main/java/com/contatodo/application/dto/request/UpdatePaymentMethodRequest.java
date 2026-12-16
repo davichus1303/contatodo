@@ -12,6 +12,7 @@ public class UpdatePaymentMethodRequest {
     private String description;
     private String companyOid;
     private Boolean isActive;
+    private Boolean isDefault;
 
     public UpdatePaymentMethodRequest() {
     }
@@ -46,5 +47,13 @@ public class UpdatePaymentMethodRequest {
 
     public void setIsActive(Boolean isActive) {
         this.isActive = isActive;
+    }
+
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
+    public void setIsDefault(Boolean isDefault) {
+        this.isDefault = isDefault;
     }
 }

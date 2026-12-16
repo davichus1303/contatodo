@@ -4,6 +4,7 @@ import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SalePaymentMethod;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Unit tests for {@link SaleMapper} product and unit of measure joining.
@@ -141,5 +143,39 @@ class SaleMapperTest {
 
         assertEquals("kg", responses.get(0).getProducts().get(0).getUnitOfMeasureAbbrev());
         assertEquals("u", responses.get(1).getProducts().get(0).getUnitOfMeasureAbbrev());
+    }
+
+    @Test
+    void mapsPaymentMethodsWhenPresent() {
+        Sale sale = Sale.builder()
+                .id("sale-1")
+                .saleNumber(1L)
+                .products(List.of(product("product-0", "Stored name 0", "uom-1")))
+                .byUserOid("user-1")
+                .totalCost(20.0)
+                .originalTotalPrice(30.0)
+                .totalSalePrice(30.0)
+                .paymentMethods(List.of(
+                        SalePaymentMethod.builder().oid("pm-1").name("Cash").amount(10.0).build(),
+                        SalePaymentMethod.builder().oid("pm-2").name("Card").amount(20.0).build()
+                ))
+                .build();
+
+        SaleResponse response = mapper.toResponseWithDetails(sale, Map.of(), Map.of(), Map.of());
+
+        assertEquals(2, response.getPaymentMethods().size());
+        assertEquals("pm-1", response.getPaymentMethods().get(0).getOid());
+        assertEquals("Cash", response.getPaymentMethods().get(0).getName());
+        assertEquals(10.0, response.getPaymentMethods().get(0).getAmount());
+        assertEquals("pm-2", response.getPaymentMethods().get(1).getOid());
+        assertEquals("Card", response.getPaymentMethods().get(1).getName());
+        assertEquals(20.0, response.getPaymentMethods().get(1).getAmount());
+    }
+
+    @Test
+    void keepsPaymentMethodsNullWhenSaleHasNoMethods() {
+        SaleResponse response = mapper.toResponseWithDetails(sale("uom-1"), Map.of(), Map.of(), Map.of());
+
+        assertNull(response.getPaymentMethods());
     }
 }

@@ -4,6 +4,7 @@ import com.contatodo.application.cache.CompanyCacheKey;
 import com.contatodo.application.cache.ReadThroughCache;
 import com.contatodo.application.cursor.CursorCodec;
 import com.contatodo.application.cursor.CursorPageAssembler;
+import com.contatodo.application.dto.request.CreateSalePaymentMethodRequest;
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.application.dto.response.CursorPageResponse;
@@ -20,6 +21,7 @@ import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.entities.Expense;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SalePaymentMethod;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
@@ -152,6 +154,9 @@ public class SaleService {
      * through that branch: a missing or different request branch is rejected.
      * Sessions without the claim, including root, choose the branch freely.</p>
      *
+     * <p>When the request carries payment method lines, their amounts must add
+     * up to the sale total and are stored with the sale.</p>
+     *
      * @param request Create sale request.
      * @return Created sale response.
      * @throws ResourceNotFoundException when no company can be resolved, a product is missing from it or the user does not exist.
@@ -168,18 +173,41 @@ public class SaleService {
         PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts(), branchOid);
 
         Long saleNumber = generateDailySaleNumber(companyOid);
+        List<SalePaymentMethod> paymentMethods = toPaymentMethods(request.getPaymentMethods());
         Sale sale = Sale.place(
                 saleNumber,
                 preparedSale.products(),
                 user.getId(),
                 request.getNotes(),
-                companyOid
+                companyOid,
+                paymentMethods
         );
 
         preparedSale.updatedProducts().forEach(productRepository::save);
         Sale savedSale = saleRepository.save(sale);
         evictSaleViews(companyOid);
         return saleMapper.toResponse(savedSale);
+    }
+
+    /**
+     * Converts the optional payment method lines of a request to domain entities.
+     *
+     * @param requestedPaymentMethods Payment method lines supplied in the request, may be null or empty.
+     * @return Payment method lines to store with the sale, or null when none were supplied.
+     */
+    private List<SalePaymentMethod> toPaymentMethods(
+            List<CreateSalePaymentMethodRequest> requestedPaymentMethods
+    ) {
+        if (requestedPaymentMethods == null || requestedPaymentMethods.isEmpty()) {
+            return null;
+        }
+        return requestedPaymentMethods.stream()
+                .map(paymentMethod -> SalePaymentMethod.builder()
+                        .oid(paymentMethod.getOid())
+                        .name(paymentMethod.getName())
+                        .amount(paymentMethod.getAmount())
+                        .build())
+                .toList();
     }
 
     /**

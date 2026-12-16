@@ -1,8 +1,10 @@
 package com.contatodo.adapters.outbound.persistence.mapper;
 
 import com.contatodo.adapters.outbound.persistence.document.SaleDocument;
+import com.contatodo.adapters.outbound.persistence.document.SalePaymentMethodDocument;
 import com.contatodo.adapters.outbound.persistence.document.SaleProductDocument;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SalePaymentMethod;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.model.Money;
 import org.junit.jupiter.api.Test;
@@ -127,6 +129,100 @@ class SalePersistenceMapperTest {
         assertEquals(2, sale.getProducts().get(0).getQuantity());
         assertEquals(40.0, sale.getProducts().get(0).getPartialPrice());
         assertEquals("user-1", sale.getUserOid());
+    }
+
+    @Test
+    void toDocumentPersistsPaymentMethods() {
+        Sale sale = Sale.builder()
+                .id("sale-1")
+                .saleNumber(1L)
+                .products(List.of(product("product-1", "Cafe", 2, 40.0)))
+                .byUserOid("user-1")
+                .totalCost(20.0)
+                .originalTotalPrice(30.0)
+                .totalSalePrice(40.0)
+                .paymentMethods(List.of(
+                        SalePaymentMethod.builder().oid("pm-1").name("Cash").amount(15.0).build(),
+                        SalePaymentMethod.builder().oid("pm-2").name("Card").amount(25.0).build()
+                ))
+                .build();
+
+        SaleDocument document = mapper.toDocument(sale);
+
+        assertEquals(2, document.getPaymentMethods().size());
+        assertEquals("pm-1", document.getPaymentMethods().get(0).getOid());
+        assertEquals("Cash", document.getPaymentMethods().get(0).getName());
+        assertEquals(15.0, document.getPaymentMethods().get(0).getAmount());
+        assertEquals("pm-2", document.getPaymentMethods().get(1).getOid());
+        assertEquals("Card", document.getPaymentMethods().get(1).getName());
+        assertEquals(25.0, document.getPaymentMethods().get(1).getAmount());
+    }
+
+    @Test
+    void toEntityReadsPaymentMethods() {
+        SaleDocument document = new SaleDocument();
+        document.setId("sale-1");
+        document.setSaleNumber(1L);
+        document.setProducts(List.of(productDocument("product-1", "Cafe", 2)));
+        document.setByUserOid("user-1");
+        SalePaymentMethodDocument method = new SalePaymentMethodDocument();
+        method.setOid("pm-1");
+        method.setName("Cash");
+        method.setAmount(40.0);
+        document.setPaymentMethods(List.of(method));
+
+        Sale sale = mapper.toEntity(document);
+
+        assertEquals(1, sale.getPaymentMethods().size());
+        assertEquals("pm-1", sale.getPaymentMethods().get(0).getOid());
+        assertEquals("Cash", sale.getPaymentMethods().get(0).getName());
+        assertEquals(40.0, sale.getPaymentMethods().get(0).getAmount());
+    }
+
+    @Test
+    void roundTripPreservesPaymentMethods() {
+        Sale original = Sale.builder()
+                .id("sale-1")
+                .saleNumber(7L)
+                .products(List.of(product("product-1", "Cafe", 2, 40.0)))
+                .byUserOid("user-1")
+                .totalCost(20.0)
+                .originalTotalPrice(30.0)
+                .totalSalePrice(40.0)
+                .paymentMethods(List.of(
+                        SalePaymentMethod.builder().oid("pm-1").name("Cash").amount(15.0).build(),
+                        SalePaymentMethod.builder().oid("pm-2").name("Card").amount(25.0).build()
+                ))
+                .build();
+
+        Sale mapped = mapper.toEntity(mapper.toDocument(original));
+
+        assertEquals(2, mapped.getPaymentMethods().size());
+        assertEquals("pm-1", mapped.getPaymentMethods().get(0).getOid());
+        assertEquals("Cash", mapped.getPaymentMethods().get(0).getName());
+        assertEquals(15.0, mapped.getPaymentMethods().get(0).getAmount());
+        assertEquals("pm-2", mapped.getPaymentMethods().get(1).getOid());
+        assertEquals("Card", mapped.getPaymentMethods().get(1).getName());
+        assertEquals(25.0, mapped.getPaymentMethods().get(1).getAmount());
+    }
+
+    @Test
+    void mapsMissingPaymentMethodsAsNull() {
+        Sale sale = Sale.builder()
+                .id("sale-1")
+                .saleNumber(1L)
+                .products(List.of(product("product-1", "Cafe", 2, 40.0)))
+                .byUserOid("user-1")
+                .totalCost(20.0)
+                .originalTotalPrice(30.0)
+                .totalSalePrice(40.0)
+                .build();
+
+        SaleDocument document = mapper.toDocument(sale);
+        Sale mapped = mapper.toEntity(document);
+
+        assertNull(document.getPaymentMethods());
+        assertNull(mapped.getPaymentMethods());
     }
 
     private SaleProductDocument productDocument(String productOid, String name, int quantity) {

@@ -34,6 +34,7 @@ public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, Paymen
                 .byUserOid(byUserOid)
                 .isDelete(false)
                 .isActive(true)
+                .isDefault(request.getIsDefault() != null ? request.getIsDefault() : false)
                 .build();
     }
 
@@ -54,6 +55,7 @@ public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, Paymen
         response.setByUserOid(paymentMethod.getByUserOid());
         response.setIsDelete(paymentMethod.getIsDelete());
         response.setIsActive(paymentMethod.getIsActive());
+        response.setIsDefault(paymentMethod.getIsDefault());
         return response;
     }
 
@@ -94,6 +96,7 @@ public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, Paymen
                 .byUserOid(existing.getByUserOid())
                 .isDelete(existing.getIsDelete())
                 .isActive(request.getIsActive() != null ? request.getIsActive() : existing.getIsActive())
+                .isDefault(request.getIsDefault() != null ? request.getIsDefault() : existing.getIsDefault())
                 .build();
     }
 }

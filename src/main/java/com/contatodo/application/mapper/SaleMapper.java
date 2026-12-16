@@ -1,10 +1,12 @@
 package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.response.DealResponse;
+import com.contatodo.application.dto.response.SalePaymentMethodResponse;
 import com.contatodo.application.dto.response.SaleProductResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SalePaymentMethod;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import org.springframework.stereotype.Component;
@@ -79,6 +81,11 @@ public class SaleMapper implements ResponseMapper<Sale, SaleResponse> {
         response.setProducts(sale.getProducts().stream()
                 .map(product -> toProductResponse(product, unitsByOid, productsByOid, promotionsByProductOid))
                 .toList());
+        if (sale.getPaymentMethods() != null) {
+            response.setPaymentMethods(sale.getPaymentMethods().stream()
+                    .map(this::toPaymentMethodResponse)
+                    .toList());
+        }
         response.setUserOid(sale.getUserOid());
         response.setByUserOid(sale.getByUserOid());
         response.setTotalCost(sale.getTotalCost());
@@ -117,5 +124,13 @@ public class SaleMapper implements ResponseMapper<Sale, SaleResponse> {
                 .map(productsByOid::get)
                 .map(Product::getName)
                 .orElse(product.getProductName());
+    }
+
+    private SalePaymentMethodResponse toPaymentMethodResponse(SalePaymentMethod paymentMethod) {
+        SalePaymentMethodResponse response = new SalePaymentMethodResponse();
+        response.setOid(paymentMethod.getOid());
+        response.setName(paymentMethod.getName());
+        response.setAmount(paymentMethod.getAmount());
+        return response;
     }
 }

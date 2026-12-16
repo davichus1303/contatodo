@@ -8,6 +8,7 @@ import java.util.List;
 public class CreateSaleRequest {
 
     private List<CreateSaleProductRequest> products;
+    private List<CreateSalePaymentMethodRequest> paymentMethods;
     private String notes;
     private String companyOid;
     private String branchOid;
@@ -28,6 +29,24 @@ public class CreateSaleRequest {
      */
     public void setProducts(List<CreateSaleProductRequest> products) {
         this.products = products;
+    }
+
+    /**
+     * Gets the optional payment methods assigned to the sale.
+     *
+     * @return Payment method lines.
+     */
+    public List<CreateSalePaymentMethodRequest> getPaymentMethods() {
+        return paymentMethods;
+    }
+
+    /**
+     * Sets the optional payment methods assigned to the sale.
+     *
+     * @param paymentMethods Payment method lines.
+     */
+    public void setPaymentMethods(List<CreateSalePaymentMethodRequest> paymentMethods) {
+        this.paymentMethods = paymentMethods;
     }
 
     public String getNotes() {

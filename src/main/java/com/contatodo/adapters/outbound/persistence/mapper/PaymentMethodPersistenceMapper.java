@@ -27,6 +27,7 @@ public class PaymentMethodPersistenceMapper implements PersistenceMapper<Payment
         document.setByUserOid(paymentMethod.getByUserOid());
         document.setIsDelete(paymentMethod.getIsDelete());
         document.setIsActive(paymentMethod.getIsActive());
+        document.setIsDefault(paymentMethod.getIsDefault());
         return document;
     }
 
@@ -47,6 +48,7 @@ public class PaymentMethodPersistenceMapper implements PersistenceMapper<Payment
                 .byUserOid(document.getByUserOid())
                 .isDelete(document.getIsDelete())
                 .isActive(document.getIsActive())
+                .isDefault(document.getIsDefault())
                 .build();
     }
 }

@@ -1,5 +1,6 @@
 package com.contatodo.application.validators;
 
+import com.contatodo.application.dto.request.CreateSalePaymentMethodRequest;
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
 import com.contatodo.shared.constants.SaleConstants;
@@ -92,5 +93,79 @@ class SaleValidatorTest {
 
         assertTrue(exception.getDetails().stream()
                 .anyMatch(detail -> detail.contains(SaleConstants.SALE_PARTIAL_PRICE_REQUIRED)));
+    }
+
+    private CreateSalePaymentMethodRequest paymentMethod(String oid, String name, Double amount) {
+        CreateSalePaymentMethodRequest paymentMethod = new CreateSalePaymentMethodRequest();
+        paymentMethod.setOid(oid);
+        paymentMethod.setName(name);
+        paymentMethod.setAmount(amount);
+        return paymentMethod;
+    }
+
+    @Test
+    void acceptsARequestWithNullPaymentMethods() {
+        CreateSaleRequest request = request();
+        request.setPaymentMethods(null);
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void acceptsARequestWithEmptyPaymentMethods() {
+        CreateSaleRequest request = request();
+        request.setPaymentMethods(List.of());
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void acceptsPaymentMethodsWhoseAmountsMatchTheSaleTotal() {
+        CreateSaleRequest request = request();
+        request.setPaymentMethods(List.of(
+                paymentMethod("pm-1", "Cash", 15.0),
+                paymentMethod("pm-2", "Card", 25.0)
+        ));
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void rejectsPaymentMethodsWhoseAmountsDoNotMatchTheSaleTotal() {
+        CreateSaleRequest request = request();
+        request.setPaymentMethods(List.of(paymentMethod("pm-1", "Cash", 10.0)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(SaleConstants.SALE_PAYMENT_METHODS_TOTAL_MISMATCH));
+    }
+
+    @Test
+    void rejectsANegativePaymentMethodAmount() {
+        CreateSaleRequest request = request();
+        request.setPaymentMethods(List.of(paymentMethod("pm-1", "Cash", -1.0)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(SaleConstants.SALE_PAYMENT_METHOD_AMOUNT_REQUIRED));
+    }
+
+    @Test
+    void rejectsANonFinitePaymentMethodAmount() {
+        CreateSaleRequest request = request();
+        request.setPaymentMethods(List.of(paymentMethod("pm-1", "Cash", Double.NaN)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(SaleConstants.SALE_PAYMENT_METHOD_AMOUNT_REQUIRED));
     }
 }

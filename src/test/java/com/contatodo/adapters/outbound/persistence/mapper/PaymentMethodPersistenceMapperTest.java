@@ -32,6 +32,7 @@ class PaymentMethodPersistenceMapperTest {
         assertEquals("user-1", document.getByUserOid());
         assertFalse(document.getIsDelete());
         assertTrue(document.getIsActive());
+        assertFalse(document.getIsDefault());
     }
 
     @Test
@@ -50,6 +51,25 @@ class PaymentMethodPersistenceMapperTest {
         assertEquals("user-1", mapped.getByUserOid());
         assertFalse(mapped.getIsDelete());
         assertTrue(mapped.getIsActive());
+        assertFalse(mapped.getIsDefault());
+    }
+
+    @Test
+    void documentRoundTripKeepsIsDefault() {
+        PaymentMethod paymentMethod = PaymentMethod.builder()
+                .id("pm-1")
+                .name("Cash")
+                .companyOid("company-1")
+                .isDelete(false)
+                .isActive(true)
+                .isDefault(true)
+                .build();
+
+        PaymentMethodDocument document = mapper.toDocument(paymentMethod);
+        PaymentMethod mapped = mapper.toEntity(document);
+
+        assertTrue(document.getIsDefault());
+        assertTrue(mapped.getIsDefault());
     }
 
     private PaymentMethod paymentMethod() {
@@ -64,6 +84,7 @@ class PaymentMethodPersistenceMapperTest {
                 .byUserOid("user-1")
                 .isDelete(false)
                 .isActive(true)
+                .isDefault(false)
                 .build();
     }
 }

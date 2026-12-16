@@ -13,7 +13,8 @@ import java.util.List;
  * <p>New sales persist their product lines in {@code products}. The singular
  * {@code productOid}, {@code productName}, {@code quantity} and
  * {@code unitOfMeasureOid} fields are kept only so sales created before the
- * multi-product redesign can still be read.</p>
+ * multi-product redesign can still be read. Optional payment method lines are
+ * persisted in {@code paymentMethods}.</p>
  *
  * <p>The history filters by company and date range and can be sorted by date
  * or by total, so each sort field has its own compound index.</p>
@@ -33,6 +34,7 @@ public class SaleDocument {
     private String id;
     private Long saleNumber;
     private List<SaleProductDocument> products;
+    private List<SalePaymentMethodDocument> paymentMethods;
     private String productOid;
     private String productName;
     private String userOid;
@@ -71,6 +73,14 @@ public class SaleDocument {
 
     public void setProducts(List<SaleProductDocument> products) {
         this.products = products;
+    }
+
+    public List<SalePaymentMethodDocument> getPaymentMethods() {
+        return paymentMethods;
+    }
+
+    public void setPaymentMethods(List<SalePaymentMethodDocument> paymentMethods) {
+        this.paymentMethods = paymentMethods;
     }
 
     public String getProductOid() {

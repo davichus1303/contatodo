@@ -8,6 +8,7 @@ public class CreatePaymentMethodRequest {
     private String name;
     private String description;
     private String companyOid;
+    private Boolean isDefault;
 
     public CreatePaymentMethodRequest() {
     }
@@ -34,5 +35,13 @@ public class CreatePaymentMethodRequest {
 
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
+    public void setIsDefault(Boolean isDefault) {
+        this.isDefault = isDefault;
     }
 }
