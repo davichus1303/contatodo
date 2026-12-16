@@ -26,6 +26,7 @@ class UnitOfMeasurePersistenceMapperTest {
                 .isDeleted(false)
                 .isDivisible(true)
                 .isPack(true)
+                .isDefault(true)
                 .build();
 
         UnitOfMeasureDocument document = mapper.toDocument(unitOfMeasure);
@@ -38,6 +39,7 @@ class UnitOfMeasurePersistenceMapperTest {
         assertFalse(document.getIsDeleted());
         assertTrue(document.getIsDivisible());
         assertTrue(document.getIsPack());
+        assertTrue(document.getIsDefault());
     }
 
     @Test
@@ -51,6 +53,7 @@ class UnitOfMeasurePersistenceMapperTest {
         document.setIsDeleted(false);
         document.setIsDivisible(true);
         document.setIsPack(true);
+        document.setIsDefault(true);
 
         UnitOfMeasure unitOfMeasure = mapper.toEntity(document);
 
@@ -62,5 +65,6 @@ class UnitOfMeasurePersistenceMapperTest {
         assertFalse(unitOfMeasure.getIsDeleted());
         assertTrue(unitOfMeasure.getIsDivisible());
         assertTrue(unitOfMeasure.getIsPack());
+        assertTrue(unitOfMeasure.getIsDefault());
     }
 }

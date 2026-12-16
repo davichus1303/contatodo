@@ -61,6 +61,29 @@ class UnitOfMeasureMapperTest {
     }
 
     @Test
+    void toEntityMapsTheDefaultFlag() {
+        CreateUnitOfMeasureRequest request = new CreateUnitOfMeasureRequest();
+        request.setName("Kilogram");
+        request.setAbrev("kg");
+        request.setIsDefault(true);
+
+        UnitOfMeasure unitOfMeasure = mapper.toEntity(request, "company-1");
+
+        assertTrue(unitOfMeasure.getIsDefault());
+    }
+
+    @Test
+    void toEntityDefaultsTheDefaultFlagToFalseWhenTheRequestOmitsIt() {
+        CreateUnitOfMeasureRequest request = new CreateUnitOfMeasureRequest();
+        request.setName("Kilogram");
+        request.setAbrev("kg");
+
+        UnitOfMeasure unitOfMeasure = mapper.toEntity(request, "company-1");
+
+        assertFalse(unitOfMeasure.getIsDefault());
+    }
+
+    @Test
     void toEntityDefaultsThePackFlagToFalseWhenTheRequestOmitsIt() {
         CreateUnitOfMeasureRequest request = new CreateUnitOfMeasureRequest();
         request.setName("Kilogram");
@@ -82,6 +105,7 @@ class UnitOfMeasureMapperTest {
                 .isDeleted(false)
                 .isDivisible(true)
                 .isPack(true)
+                .isDefault(true)
                 .build();
 
         UnitOfMeasureResponse response = mapper.toResponse(unitOfMeasure);
@@ -94,6 +118,7 @@ class UnitOfMeasureMapperTest {
         assertFalse(response.getIsDeleted());
         assertTrue(response.getIsDivisible());
         assertTrue(response.getIsPack());
+        assertTrue(response.getIsDefault());
     }
 
     @Test
@@ -126,6 +151,47 @@ class UnitOfMeasureMapperTest {
         assertTrue(updated.getIsDeleted());
         assertFalse(updated.getIsDivisible());
         assertFalse(updated.getIsPack());
+        assertFalse(updated.getIsDefault());
+    }
+
+    @Test
+    void updateEntityFromRequestOverridesTheDefaultFlag() {
+        UnitOfMeasure existing = UnitOfMeasure.builder()
+                .id("u-1")
+                .name("Kilogram")
+                .abrev("kg")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(false)
+                .build();
+        UpdateUnitOfMeasureRequest request = new UpdateUnitOfMeasureRequest();
+        request.setIsDefault(true);
+
+        UnitOfMeasure updated = mapper.updateEntityFromRequest(existing, request);
+
+        assertTrue(updated.getIsDefault());
+    }
+
+    @Test
+    void updateEntityFromRequestClearsTheDefaultFlagWhenTheUnitIsDeleted() {
+        UnitOfMeasure existing = UnitOfMeasure.builder()
+                .id("u-1")
+                .name("Kilogram")
+                .abrev("kg")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(true)
+                .build();
+        UpdateUnitOfMeasureRequest request = new UpdateUnitOfMeasureRequest();
+        request.setIsDeleted(true);
+        request.setIsDefault(true);
+
+        UnitOfMeasure updated = mapper.updateEntityFromRequest(existing, request);
+
+        assertTrue(updated.getIsDeleted());
+        assertFalse(updated.getIsDefault());
     }
 
     @Test
@@ -139,6 +205,7 @@ class UnitOfMeasureMapperTest {
                 .isDeleted(false)
                 .isDivisible(true)
                 .isPack(true)
+                .isDefault(true)
                 .build();
         UpdateUnitOfMeasureRequest request = new UpdateUnitOfMeasureRequest();
 
@@ -152,5 +219,6 @@ class UnitOfMeasureMapperTest {
         assertFalse(updated.getIsDeleted());
         assertTrue(updated.getIsDivisible());
         assertTrue(updated.getIsPack());
+        assertTrue(updated.getIsDefault());
     }
 }
