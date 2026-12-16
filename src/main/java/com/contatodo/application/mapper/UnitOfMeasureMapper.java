@@ -28,6 +28,7 @@ public class UnitOfMeasureMapper implements ResponseMapper<UnitOfMeasure, UnitOf
                 .isDeleted(false)
                 .isDivisible(request.getIsDivisible() != null ? request.getIsDivisible() : false)
                 .isPack(request.getIsPack() != null ? request.getIsPack() : false)
+                .isDefault(request.getIsDefault() != null ? request.getIsDefault() : false)
                 .build();
     }
 
@@ -47,6 +48,7 @@ public class UnitOfMeasureMapper implements ResponseMapper<UnitOfMeasure, UnitOf
         response.setIsDeleted(unitOfMeasure.getIsDeleted());
         response.setIsDivisible(unitOfMeasure.getIsDivisible());
         response.setIsPack(unitOfMeasure.getIsPack());
+        response.setIsDefault(unitOfMeasure.getIsDefault());
         return response;
     }
 
@@ -60,6 +62,7 @@ public class UnitOfMeasureMapper implements ResponseMapper<UnitOfMeasure, UnitOf
      * @return Updated unit of measure entity.
      */
     public UnitOfMeasure updateEntityFromRequest(UnitOfMeasure existing, UpdateUnitOfMeasureRequest request) {
+        boolean isDeleted = Boolean.TRUE.equals(request.getIsDeleted());
         return UnitOfMeasure.builder()
                 .id(existing.getId())
                 .name(request.getName() != null ? request.getName() : existing.getName())
@@ -69,6 +72,8 @@ public class UnitOfMeasureMapper implements ResponseMapper<UnitOfMeasure, UnitOf
                 .isDeleted(request.getIsDeleted() != null ? request.getIsDeleted() : existing.getIsDeleted())
                 .isDivisible(request.getIsDivisible() != null ? request.getIsDivisible() : existing.getIsDivisible())
                 .isPack(request.getIsPack() != null ? request.getIsPack() : existing.getIsPack())
+                .isDefault(isDeleted ? false
+                        : request.getIsDefault() != null ? request.getIsDefault() : existing.getIsDefault())
                 .build();
     }
 }

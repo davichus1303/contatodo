@@ -27,6 +27,7 @@ public class UnitOfMeasurePersistenceMapper implements PersistenceMapper<UnitOfM
         document.setIsDeleted(unitOfMeasure.getIsDeleted());
         document.setIsDivisible(unitOfMeasure.getIsDivisible());
         document.setIsPack(unitOfMeasure.getIsPack());
+        document.setIsDefault(unitOfMeasure.getIsDefault());
         return document;
     }
 
@@ -46,6 +47,7 @@ public class UnitOfMeasurePersistenceMapper implements PersistenceMapper<UnitOfM
                 .isDeleted(document.getIsDeleted())
                 .isDivisible(document.getIsDivisible())
                 .isPack(document.getIsPack())
+                .isDefault(document.getIsDefault())
                 .build();
     }
 }

@@ -79,7 +79,42 @@ public class UnitOfMeasureService {
 
         UnitOfMeasure unitOfMeasure = unitOfMeasureMapper.toEntity(request, companyOid.value());
         UnitOfMeasure savedUnitOfMeasure = unitOfMeasureRepository.save(unitOfMeasure);
+        enforceSingleDefault(companyOid, savedUnitOfMeasure, UnitOfMeasureConstants.CREATE_ERROR);
         return unitOfMeasureMapper.toResponse(savedUnitOfMeasure);
+    }
+
+    /**
+     * Ensures the given unit is the only default unit of its company.
+     *
+     * <p>When the target unit is flagged as default, every other non-deleted
+     * unit of the same company that still carries the default flag is
+     * persisted with the flag cleared. Non-default targets leave the company
+     * untouched.</p>
+     *
+     * @param companyOid Owning company.
+     * @param target Saved unit of measure being created or updated.
+     * @param errorMessage Detail message used when clearing another default fails.
+     */
+    private void enforceSingleDefault(CompanyOid companyOid, UnitOfMeasure target, String errorMessage) {
+        if (!Boolean.TRUE.equals(target.getIsDefault())) {
+            return;
+        }
+        List<UnitOfMeasure> unitsOfMeasure = unitOfMeasureRepository.findAllNotDeletedByCompany(companyOid);
+        for (UnitOfMeasure unitOfMeasure : unitsOfMeasure) {
+            if (unitOfMeasure.getId() != null && unitOfMeasure.getId().equals(target.getId())) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(unitOfMeasure.getIsDefault())) {
+                try {
+                    unitOfMeasureRepository.save(unitOfMeasure.clearDefault());
+                } catch (Exception e) {
+                    throw new InvalidRequestException(
+                            ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                            List.of(errorMessage)
+                    );
+                }
+            }
+        }
     }
 
     /**
@@ -154,6 +189,7 @@ public class UnitOfMeasureService {
 
         UnitOfMeasure updatedUnitOfMeasure = unitOfMeasureMapper.updateEntityFromRequest(unitOfMeasure, request);
         if (updateUnitOfMeasure(updatedUnitOfMeasure)) {
+            enforceSingleDefault(companyOid, updatedUnitOfMeasure, UnitOfMeasureConstants.UPDATE_ERROR);
             return unitOfMeasureMapper.toResponse(updatedUnitOfMeasure);
         }
         throw new InvalidRequestException(

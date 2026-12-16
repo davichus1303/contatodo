@@ -11,6 +11,7 @@ public class UpdateUnitOfMeasureRequest {
     private Boolean isDeleted;
     private Boolean isDivisible;
     private Boolean isPack;
+    private Boolean isDefault;
 
     public UpdateUnitOfMeasureRequest() {
     }
@@ -61,5 +62,13 @@ public class UpdateUnitOfMeasureRequest {
 
     public void setIsPack(Boolean isPack) {
         this.isPack = isPack;
+    }
+
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
+    public void setIsDefault(Boolean isDefault) {
+        this.isDefault = isDefault;
     }
 }
