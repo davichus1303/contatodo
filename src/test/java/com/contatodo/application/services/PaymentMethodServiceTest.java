@@ -120,6 +120,59 @@ class PaymentMethodServiceTest {
     }
 
     @Test
+    void createPaymentMethodWithIsDefaultTrueClearsOtherDefaultsOfTheSameCompany() {
+        CreatePaymentMethodRequest request = createRequest();
+        request.setIsDefault(true);
+        PaymentMethod entity = paymentMethod(null, true);
+        PaymentMethod saved = paymentMethod("pm-2", true);
+        PaymentMethodDto response = response();
+        PaymentMethod otherDefault = paymentMethod("pm-1", true);
+        PaymentMethod otherNonDefault = paymentMethod("pm-3", false);
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(paymentMethodRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Cash"))
+                .thenReturn(Optional.empty());
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
+        when(paymentMethodMapper.toEntity(request, "company-1", "user-1")).thenReturn(entity);
+        when(paymentMethodRepository.save(entity)).thenReturn(saved);
+        when(paymentMethodRepository.findAllNotDeletedByCompany(CompanyOid.of("company-1")))
+                .thenReturn(List.of(saved, otherDefault, otherNonDefault));
+        when(paymentMethodMapper.toResponse(saved)).thenReturn(response);
+
+        PaymentMethodDto result = paymentMethodService.createPaymentMethod(request);
+
+        assertEquals(response, result);
+        verify(paymentMethodRepository).save(entity);
+        verify(paymentMethodRepository, never()).save(otherDefault);
+        verify(paymentMethodRepository, never()).save(otherNonDefault);
+        org.mockito.ArgumentCaptor<PaymentMethod> captor = org.mockito.ArgumentCaptor.forClass(PaymentMethod.class);
+        verify(paymentMethodRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        PaymentMethod cleared = captor.getAllValues().get(1);
+        assertEquals("pm-1", cleared.getId());
+        assertFalse(cleared.getIsDefault());
+        assertTrue(cleared.getUpdatedDate().isAfter(otherDefault.getUpdatedDate()));
+    }
+
+    @Test
+    void createPaymentMethodWithIsDefaultFalseDoesNotClearOtherDefaults() {
+        CreatePaymentMethodRequest request = createRequest();
+        request.setIsDefault(false);
+        PaymentMethod entity = paymentMethod(null, false);
+        PaymentMethod saved = paymentMethod("pm-2", false);
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(paymentMethodRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Cash"))
+                .thenReturn(Optional.empty());
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
+        when(paymentMethodMapper.toEntity(request, "company-1", "user-1")).thenReturn(entity);
+        when(paymentMethodRepository.save(entity)).thenReturn(saved);
+        when(paymentMethodMapper.toResponse(saved)).thenReturn(response());
+
+        paymentMethodService.createPaymentMethod(request);
+
+        verify(paymentMethodRepository, never()).findAllNotDeletedByCompany(any());
+        verify(paymentMethodRepository, org.mockito.Mockito.times(1)).save(any());
+    }
+
+    @Test
     void createPaymentMethodRejectsAnExistingNameWithoutSaving() {
         CreatePaymentMethodRequest request = createRequest();
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
@@ -192,6 +245,53 @@ class PaymentMethodServiceTest {
         paymentMethodService.updatePaymentMethod("pm-1", "company-1", request);
 
         verify(paymentMethodMapper).applyUpdate(existing, request, "company-2");
+    }
+
+    @Test
+    void updatePaymentMethodWithIsDefaultTrueClearsOtherDefaultsOfTheEffectiveCompany() {
+        UpdatePaymentMethodRequest request = new UpdatePaymentMethodRequest();
+        request.setIsDefault(true);
+        request.setCompanyOid("company-2");
+        PaymentMethod existing = paymentMethod("pm-1", false);
+        PaymentMethod updated = paymentMethod("pm-1", true);
+        PaymentMethodDto response = response();
+        PaymentMethod otherDefault = paymentMethod("pm-2", true);
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(companyService.resolveRequiredCompanyOid("company-2")).thenReturn(CompanyOid.of("company-2"));
+        when(paymentMethodValidator.requireExisting(CompanyOid.of("company-1"), "pm-1")).thenReturn(existing);
+        when(paymentMethodMapper.applyUpdate(existing, request, "company-2")).thenReturn(updated);
+        when(paymentMethodRepository.save(updated)).thenReturn(updated);
+        when(paymentMethodRepository.findAllNotDeletedByCompany(CompanyOid.of("company-2")))
+                .thenReturn(List.of(updated, otherDefault));
+        when(paymentMethodMapper.toResponse(updated)).thenReturn(response);
+
+        PaymentMethodDto result = paymentMethodService.updatePaymentMethod("pm-1", "company-1", request);
+
+        assertEquals(response, result);
+        org.mockito.ArgumentCaptor<PaymentMethod> captor = org.mockito.ArgumentCaptor.forClass(PaymentMethod.class);
+        verify(paymentMethodRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        PaymentMethod cleared = captor.getAllValues().get(1);
+        assertEquals("pm-2", cleared.getId());
+        assertFalse(cleared.getIsDefault());
+        assertTrue(cleared.getUpdatedDate().isAfter(otherDefault.getUpdatedDate()));
+    }
+
+    @Test
+    void updatePaymentMethodWithNullIsDefaultKeepsThePreviousValueAndDoesNotClearOthers() {
+        UpdatePaymentMethodRequest request = new UpdatePaymentMethodRequest();
+        request.setName("Card");
+        PaymentMethod existing = paymentMethod("pm-1", true);
+        PaymentMethod updated = paymentMethod("pm-1", true);
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(paymentMethodValidator.requireExisting(CompanyOid.of("company-1"), "pm-1")).thenReturn(existing);
+        when(paymentMethodMapper.applyUpdate(existing, request, "company-1")).thenReturn(updated);
+        when(paymentMethodRepository.save(updated)).thenReturn(updated);
+        when(paymentMethodMapper.toResponse(updated)).thenReturn(response());
+
+        paymentMethodService.updatePaymentMethod("pm-1", "company-1", request);
+
+        verify(paymentMethodMapper).applyUpdate(existing, request, "company-1");
+        verify(paymentMethodRepository, org.mockito.Mockito.times(1)).save(any());
     }
 
     @Test
@@ -288,9 +388,13 @@ class PaymentMethodServiceTest {
     }
 
     private PaymentMethod paymentMethod() {
+        return paymentMethod("pm-1", false);
+    }
+
+    private PaymentMethod paymentMethod(String id, boolean isDefault) {
         LocalDateTime createdDate = LocalDateTime.of(2024, 1, 1, 10, 0);
         return PaymentMethod.builder()
-                .id("pm-1")
+                .id(id)
                 .name("Cash")
                 .description("Cash payment")
                 .companyOid("company-1")
@@ -299,6 +403,7 @@ class PaymentMethodServiceTest {
                 .byUserOid("user-1")
                 .isDelete(false)
                 .isActive(true)
+                .isDefault(isDefault)
                 .build();
     }
 
@@ -311,6 +416,7 @@ class PaymentMethodServiceTest {
         response.setByUserOid("user-1");
         response.setIsDelete(false);
         response.setIsActive(true);
+        response.setIsDefault(false);
         return response;
     }
 }

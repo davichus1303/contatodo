@@ -92,6 +92,7 @@ public class PaymentMethodService {
                 authenticatedUserProvider.getCurrentUserOid()
         );
         PaymentMethod savedPaymentMethod = savePaymentMethod(paymentMethod, PaymentMethodConstants.CREATE_ERROR);
+        enforceSingleDefault(companyOid, savedPaymentMethod, PaymentMethodConstants.CREATE_ERROR);
         return paymentMethodMapper.toResponse(savedPaymentMethod);
     }
 
@@ -117,6 +118,7 @@ public class PaymentMethodService {
         PaymentMethod existingPaymentMethod = paymentMethodValidator.requireExisting(sourceCompanyOid, paymentMethodOid);
         PaymentMethod updatedPaymentMethod = paymentMethodMapper.applyUpdate(existingPaymentMethod, request, targetCompanyOid.value());
         PaymentMethod savedPaymentMethod = savePaymentMethod(updatedPaymentMethod, PaymentMethodConstants.UPDATE_ERROR);
+        enforceSingleDefault(targetCompanyOid, savedPaymentMethod, PaymentMethodConstants.UPDATE_ERROR);
         return paymentMethodMapper.toResponse(savedPaymentMethod);
     }
 
@@ -153,6 +155,32 @@ public class PaymentMethodService {
             return sourceCompanyOid;
         }
         return companyService.resolveRequiredCompanyOid(bodyCompanyOid);
+    }
+
+    /**
+     * Ensures only one non-deleted payment method is marked as default per company.
+     *
+     * <p>When the target method is default, every other non-deleted method of the same
+     * company that is currently default is cleared and persisted. The target is excluded
+     * by identifier so the newly saved default remains the only one.</p>
+     *
+     * @param companyOid Owning company of the target method.
+     * @param target Saved target payment method.
+     * @param errorMessage Message used when clearing another method fails.
+     */
+    private void enforceSingleDefault(CompanyOid companyOid, PaymentMethod target, String errorMessage) {
+        if (!Boolean.TRUE.equals(target.getIsDefault())) {
+            return;
+        }
+        List<PaymentMethod> companyMethods = paymentMethodRepository.findAllNotDeletedByCompany(companyOid);
+        for (PaymentMethod method : companyMethods) {
+            if (method.getId() != null && method.getId().equals(target.getId())) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(method.getIsDefault())) {
+                savePaymentMethod(method.clearDefault(), errorMessage);
+            }
+        }
     }
 
     /**

@@ -21,6 +21,7 @@ public class PaymentMethodDocument {
     private String byUserOid;
     private Boolean isDelete;
     private Boolean isActive;
+    private Boolean isDefault;
 
     public String getId() {
         return id;
@@ -92,5 +93,13 @@ public class PaymentMethodDocument {
 
     public void setIsActive(Boolean isActive) {
         this.isActive = isActive;
+    }
+
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
+    public void setIsDefault(Boolean isDefault) {
+        this.isDefault = isDefault;
     }
 }

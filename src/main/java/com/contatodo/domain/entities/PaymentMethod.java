@@ -23,6 +23,7 @@ public final class PaymentMethod {
     private final String byUserOid;
     private final Boolean isDelete;
     private final Boolean isActive;
+    private final Boolean isDefault;
 
     /**
      * Creates a payment method from its builder.
@@ -39,6 +40,7 @@ public final class PaymentMethod {
         this.byUserOid = builder.byUserOid;
         this.isDelete = builder.isDelete;
         this.isActive = builder.isActive;
+        this.isDefault = builder.isDefault;
     }
 
     /**
@@ -53,12 +55,31 @@ public final class PaymentMethod {
     /**
      * Performs the logical deletion of the payment method.
      *
-     * @return New instance flagged as deleted and inactive with a refreshed update date.
+     * <p>A deleted payment method can no longer be the company default, so the
+     * default flag is cleared. No other method is promoted automatically.</p>
+     *
+     * @return New instance flagged as deleted, inactive and non-default with a refreshed update date.
      */
     public PaymentMethod markDeleted() {
         return copyBase()
                 .isActive(false)
                 .isDelete(true)
+                .isDefault(false)
+                .updatedDate(LocalDateTime.now())
+                .build();
+    }
+
+    /**
+     * Clears the default flag when it is set.
+     *
+     * @return A new non-default instance when this method was default, otherwise this same instance.
+     */
+    public PaymentMethod clearDefault() {
+        if (!Boolean.TRUE.equals(this.isDefault)) {
+            return this;
+        }
+        return copyBase()
+                .isDefault(false)
                 .updatedDate(LocalDateTime.now())
                 .build();
     }
@@ -99,6 +120,10 @@ public final class PaymentMethod {
         return isActive;
     }
 
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
     /**
      * Creates a builder preloaded with the current state.
      *
@@ -114,7 +139,8 @@ public final class PaymentMethod {
                 .updatedDate(updatedDate)
                 .byUserOid(byUserOid)
                 .isDelete(isDelete)
-                .isActive(isActive);
+                .isActive(isActive)
+                .isDefault(isDefault);
     }
 
     /**
@@ -131,6 +157,7 @@ public final class PaymentMethod {
         private String byUserOid;
         private Boolean isDelete;
         private Boolean isActive;
+        private Boolean isDefault;
 
         /**
          * Sets the identifier.
@@ -232,13 +259,30 @@ public final class PaymentMethod {
         }
 
         /**
+         * Sets the default flag.
+         *
+         * @param isDefault Default flag.
+         * @return This builder.
+         */
+        public Builder isDefault(Boolean isDefault) {
+            this.isDefault = isDefault;
+            return this;
+        }
+
+        /**
          * Builds the payment method validating its invariants.
+         *
+         * <p>The default flag is normalized to {@code false} when absent so the
+         * entity never carries a null default state.</p>
          *
          * @return Immutable payment method.
          * @throws com.contatodo.domain.exception.InvalidEntityStateException if the name is missing.
          */
         public PaymentMethod build() {
             EntityValidation.requireNotBlank(name, ValidationConstants.FIELD_REQUIRED);
+            if (isDefault == null) {
+                isDefault = false;
+            }
             return new PaymentMethod(this);
         }
     }

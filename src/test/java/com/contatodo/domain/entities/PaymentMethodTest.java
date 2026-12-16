@@ -28,6 +28,7 @@ class PaymentMethodTest {
                 .byUserOid("user-1")
                 .isDelete(false)
                 .isActive(true)
+                .isDefault(false)
                 .build();
     }
 
@@ -43,6 +44,7 @@ class PaymentMethodTest {
         assertEquals("user-1", paymentMethod.getByUserOid());
         assertFalse(paymentMethod.getIsDelete());
         assertTrue(paymentMethod.getIsActive());
+        assertFalse(paymentMethod.getIsDefault());
     }
 
     @Test
@@ -62,6 +64,17 @@ class PaymentMethodTest {
         assertNull(paymentMethod.getCompanyOid());
         assertNull(paymentMethod.getIsDelete());
         assertNull(paymentMethod.getIsActive());
+        assertFalse(paymentMethod.getIsDefault());
+    }
+
+    @Test
+    void buildDefaultsIsDefaultToFalseWhenNull() {
+        PaymentMethod paymentMethod = PaymentMethod.builder()
+                .name("Cash")
+                .isDefault(null)
+                .build();
+
+        assertFalse(paymentMethod.getIsDefault());
     }
 
     @Test
@@ -78,6 +91,62 @@ class PaymentMethodTest {
         assertEquals("user-1", deleted.getByUserOid());
         assertTrue(deleted.getIsDelete());
         assertFalse(deleted.getIsActive());
+        assertFalse(deleted.getIsDefault());
         assertTrue(deleted.getUpdatedDate().isAfter(paymentMethod.getUpdatedDate()));
+    }
+
+    @Test
+    void markDeletedClearsDefaultWhenPaymentMethodWasDefault() {
+        LocalDateTime createdDate = LocalDateTime.of(2024, 1, 1, 10, 0);
+        PaymentMethod paymentMethod = PaymentMethod.builder()
+                .id("pm-1")
+                .name("Cash")
+                .companyOid("company-1")
+                .createdDate(createdDate)
+                .updatedDate(createdDate)
+                .byUserOid("user-1")
+                .isDelete(false)
+                .isActive(true)
+                .isDefault(true)
+                .build();
+
+        PaymentMethod deleted = paymentMethod.markDeleted();
+
+        assertTrue(deleted.getIsDelete());
+        assertFalse(deleted.getIsActive());
+        assertFalse(deleted.getIsDefault());
+    }
+
+    @Test
+    void clearDefaultReturnsSameInstanceWhenAlreadyNotDefault() {
+        PaymentMethod paymentMethod = validPaymentMethod();
+
+        PaymentMethod result = paymentMethod.clearDefault();
+
+        assertTrue(result == paymentMethod);
+    }
+
+    @Test
+    void clearDefaultReturnsNonDefaultCopyWhenDefault() {
+        LocalDateTime createdDate = LocalDateTime.of(2024, 1, 1, 10, 0);
+        PaymentMethod paymentMethod = PaymentMethod.builder()
+                .id("pm-1")
+                .name("Cash")
+                .companyOid("company-1")
+                .createdDate(createdDate)
+                .updatedDate(createdDate)
+                .byUserOid("user-1")
+                .isDelete(false)
+                .isActive(true)
+                .isDefault(true)
+                .build();
+
+        PaymentMethod cleared = paymentMethod.clearDefault();
+
+        assertFalse(cleared.getIsDefault());
+        assertEquals("pm-1", cleared.getId());
+        assertTrue(cleared.getIsActive());
+        assertFalse(cleared.getIsDelete());
+        assertTrue(cleared.getUpdatedDate().isAfter(paymentMethod.getUpdatedDate()));
     }
 }

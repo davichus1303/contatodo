@@ -36,6 +36,18 @@ class PaymentMethodMapperTest {
         assertEquals(paymentMethod.getCreatedDate(), paymentMethod.getUpdatedDate());
         assertFalse(paymentMethod.getIsDelete());
         assertTrue(paymentMethod.getIsActive());
+        assertFalse(paymentMethod.getIsDefault());
+    }
+
+    @Test
+    void toEntityUsesIsDefaultFromRequestWhenProvided() {
+        CreatePaymentMethodRequest request = new CreatePaymentMethodRequest();
+        request.setName("Cash");
+        request.setIsDefault(true);
+
+        PaymentMethod paymentMethod = mapper.toEntity(request, "company-1", "user-1");
+
+        assertTrue(paymentMethod.getIsDefault());
     }
 
     @Test
@@ -51,6 +63,7 @@ class PaymentMethodMapperTest {
                 .byUserOid("user-1")
                 .isDelete(false)
                 .isActive(true)
+                .isDefault(false)
                 .build();
 
         PaymentMethodDto response = mapper.toResponse(paymentMethod);
@@ -64,6 +77,7 @@ class PaymentMethodMapperTest {
         assertEquals("user-1", response.getByUserOid());
         assertFalse(response.getIsDelete());
         assertTrue(response.getIsActive());
+        assertFalse(response.getIsDefault());
     }
 
     @Test
@@ -79,11 +93,13 @@ class PaymentMethodMapperTest {
                 .byUserOid("user-1")
                 .isDelete(false)
                 .isActive(true)
+                .isDefault(false)
                 .build();
         UpdatePaymentMethodRequest request = new UpdatePaymentMethodRequest();
         request.setName("Card");
         request.setDescription("Card payment");
         request.setIsActive(false);
+        request.setIsDefault(true);
 
         PaymentMethod updated = mapper.applyUpdate(existing, request, "company-2");
 
@@ -95,6 +111,7 @@ class PaymentMethodMapperTest {
         assertEquals("user-1", updated.getByUserOid());
         assertFalse(updated.getIsDelete());
         assertFalse(updated.getIsActive());
+        assertTrue(updated.getIsDefault());
         assertTrue(updated.getUpdatedDate().isAfter(createdDate));
     }
 
@@ -111,6 +128,7 @@ class PaymentMethodMapperTest {
                 .byUserOid("user-1")
                 .isDelete(false)
                 .isActive(true)
+                .isDefault(true)
                 .build();
 
         PaymentMethod updated = mapper.applyUpdate(existing, new UpdatePaymentMethodRequest(), "company-1");
@@ -120,5 +138,6 @@ class PaymentMethodMapperTest {
         assertEquals("company-1", updated.getCompanyOid());
         assertFalse(updated.getIsDelete());
         assertTrue(updated.getIsActive());
+        assertTrue(updated.getIsDefault());
     }
 }

@@ -54,7 +54,8 @@ class PaymentMethodControllerTest {
                 .andExpect(jsonPath("$.data[0].companyOid").value("c1"))
                 .andExpect(jsonPath("$.data[0].byUserOid").value("u1"))
                 .andExpect(jsonPath("$.data[0].isDelete").value(false))
-                .andExpect(jsonPath("$.data[0].isActive").value(true));
+                .andExpect(jsonPath("$.data[0].isActive").value(true))
+                .andExpect(jsonPath("$.data[0].isDefault").value(true));
     }
 
     @Test
@@ -63,13 +64,14 @@ class PaymentMethodControllerTest {
 
         mockMvc.perform(post("/payment-method")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Cash\",\"description\":\"Cash payment\",\"companyOid\":\"c1\"}")
+                        .content("{\"name\":\"Cash\",\"description\":\"Cash payment\",\"companyOid\":\"c1\",\"isDefault\":true}")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
                 .andExpect(jsonPath("$.message").value("Payment method created successfully."))
                 .andExpect(jsonPath("$.data.name").value("Cash"))
-                .andExpect(jsonPath("$.data.companyOid").value("c1"));
+                .andExpect(jsonPath("$.data.companyOid").value("c1"))
+                .andExpect(jsonPath("$.data.isDefault").value(true));
     }
 
     @Test
@@ -112,6 +114,7 @@ class PaymentMethodControllerTest {
         response.setByUserOid("u1");
         response.setIsDelete(false);
         response.setIsActive(true);
+        response.setIsDefault(true);
         return response;
     }
 }
