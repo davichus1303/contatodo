@@ -12,6 +12,7 @@ import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.shared.constants.BranchConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
+import com.contatodo.shared.utils.PersistenceErrorTranslator;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -91,7 +92,8 @@ public class BranchService {
                 companyOid.value(),
                 authenticatedUserProvider.getCurrentUserOid()
         );
-        Branch savedBranch = saveBranch(branch, BranchConstants.CREATE_ERROR);
+        Branch savedBranch = PersistenceErrorTranslator.translate(
+                () -> branchRepository.save(branch), BranchConstants.CREATE_ERROR);
         return branchMapper.toResponse(savedBranch);
     }
 
@@ -113,10 +115,11 @@ public class BranchService {
         branchValidator.validateUpdateRequest(request);
 
         CompanyOid sourceCompanyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
-        CompanyOid targetCompanyOid = resolveTargetCompanyOid(sourceCompanyOid, request.getCompanyOid());
+        CompanyOid targetCompanyOid = companyService.resolveTargetCompanyOid(sourceCompanyOid, request.getCompanyOid());
         Branch existingBranch = branchValidator.requireExisting(sourceCompanyOid, branchOid);
         Branch updatedBranch = branchMapper.applyUpdate(existingBranch, request, targetCompanyOid.value());
-        Branch savedBranch = saveBranch(updatedBranch, BranchConstants.UPDATE_ERROR);
+        Branch savedBranch = PersistenceErrorTranslator.translate(
+                () -> branchRepository.save(updatedBranch), BranchConstants.UPDATE_ERROR);
         return branchMapper.toResponse(savedBranch);
     }
 
@@ -134,44 +137,7 @@ public class BranchService {
     public void deleteBranch(String branchOid, String requestedCompanyOid) {
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         Branch existingBranch = branchValidator.requireExisting(companyOid, branchOid);
-        saveBranch(existingBranch.markDeleted(), BranchConstants.DELETE_ERROR);
-    }
-
-    /**
-     * Resolves the company to persist on an update.
-     *
-     * <p>The session company always wins. Only a session without a company can
-     * target the company supplied in the request body, falling back to the
-     * source company resolved from the request parameter.</p>
-     *
-     * @param sourceCompanyOid Company resolved from the request parameter.
-     * @param bodyCompanyOid Optional company identifier supplied in the body.
-     * @return Company to persist.
-     */
-    private CompanyOid resolveTargetCompanyOid(CompanyOid sourceCompanyOid, String bodyCompanyOid) {
-        if (bodyCompanyOid == null || bodyCompanyOid.isBlank()) {
-            return sourceCompanyOid;
-        }
-        return companyService.resolveRequiredCompanyOid(bodyCompanyOid);
-    }
-
-    /**
-     * Saves a branch translating persistence failures into a formatted request
-     * error handled by the global exception handler.
-     *
-     * @param branch Branch to save.
-     * @param errorMessage Message used when the save fails.
-     * @return Saved branch.
-     * @throws InvalidRequestException when the save fails.
-     */
-    private Branch saveBranch(Branch branch, String errorMessage) {
-        try {
-            return branchRepository.save(branch);
-        } catch (RuntimeException exception) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(errorMessage)
-            );
-        }
+        PersistenceErrorTranslator.translate(
+                () -> branchRepository.save(existingBranch.markDeleted()), BranchConstants.DELETE_ERROR);
     }
 }
