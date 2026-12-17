@@ -113,7 +113,7 @@ public final class Sale {
             CompanyOid companyOid,
             List<SalePaymentMethod> paymentMethods
     ) {
-        Objects.requireNonNull(products, "Sale products must not be null");
+        Objects.requireNonNull(products, SaleConstants.SALE_PRODUCTS_NOT_NULL);
         Money totalCost = Money.zero();
         Money originalTotalPrice = Money.zero();
         Money totalSalePrice = Money.zero();

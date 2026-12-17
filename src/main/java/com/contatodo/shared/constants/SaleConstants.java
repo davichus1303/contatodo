@@ -25,6 +25,8 @@ public final class SaleConstants {
     public static final String SALE_PAYMENT_METHOD_OID_REQUIRED = "Payment method identifier is required.";
     public static final String SALE_PAYMENT_METHOD_NAME_REQUIRED = "Payment method name is required.";
     public static final String SALE_PAYMENT_METHOD_AMOUNT_REQUIRED = "Payment method amount must be a non-negative finite value.";
+    public static final String SALE_PAYMENT_METHOD_AMOUNT_NOT_NEGATIVE = "Payment method amount must not be negative.";
+    public static final String SALE_PRODUCTS_NOT_NULL = "Sale products must not be null";
     public static final String SALE_PAYMENT_METHODS_TOTAL_MISMATCH = "Payment methods total must match the sale total.";
     public static final String SALES_HISTORY_PAGE_DEFAULT_SIZE = "10";
     public static final int SALES_HISTORY_PAGE_MAX_SIZE = 100;

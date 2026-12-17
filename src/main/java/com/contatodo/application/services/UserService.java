@@ -32,6 +32,7 @@ import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.BranchConstants;
 import com.contatodo.shared.constants.ModuleConstants;
+import com.contatodo.shared.constants.RoleConstants;
 import com.contatodo.shared.constants.UserConstants;
 import com.contatodo.shared.exceptions.AuthenticationException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
@@ -584,6 +585,6 @@ public class UserService {
         }
         roleRepository.findByIdAndCompanyOrGlobal(roleId, CompanyOid.of(companyOid))
                 .orElseThrow(() -> new InvalidRequestException(
-                        "Role not found", List.of("Role not found for the user company")));
+                        RoleConstants.ROLE_NOT_FOUND, List.of(RoleConstants.ROLE_NOT_FOUND_FOR_COMPANY)));
     }
 }

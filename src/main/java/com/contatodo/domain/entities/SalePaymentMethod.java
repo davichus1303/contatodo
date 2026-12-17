@@ -1,6 +1,7 @@
 package com.contatodo.domain.entities;
 
 import com.contatodo.domain.exception.InvalidEntityStateException;
+import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.utils.EntityValidation;
 
 /**
@@ -113,11 +114,11 @@ public final class SalePaymentMethod {
          * @throws InvalidEntityStateException when mandatory fields are missing or amount is invalid.
          */
         public SalePaymentMethod build() {
-            EntityValidation.requireNotBlank(oid, "Payment method identifier is required.");
-            EntityValidation.requireNotBlank(name, "Payment method name is required.");
-            EntityValidation.requireNonNegative(amount, "Payment method amount must not be negative.");
+            EntityValidation.requireNotBlank(oid, SaleConstants.SALE_PAYMENT_METHOD_OID_REQUIRED);
+            EntityValidation.requireNotBlank(name, SaleConstants.SALE_PAYMENT_METHOD_NAME_REQUIRED);
+            EntityValidation.requireNonNegative(amount, SaleConstants.SALE_PAYMENT_METHOD_AMOUNT_NOT_NEGATIVE);
             if (amount == null || !Double.isFinite(amount)) {
-                throw new InvalidEntityStateException("Payment method amount must be a non-negative finite value.");
+                throw new InvalidEntityStateException(SaleConstants.SALE_PAYMENT_METHOD_AMOUNT_REQUIRED);
             }
             return new SalePaymentMethod(this);
         }

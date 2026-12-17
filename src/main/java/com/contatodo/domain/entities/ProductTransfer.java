@@ -65,7 +65,7 @@ public final class ProductTransfer {
             String byUserOid,
             CompanyOid companyOid
     ) {
-        Objects.requireNonNull(products, "Product transfer products must not be null");
+        Objects.requireNonNull(products, ProductTransferConstants.TRANSFER_PRODUCTS_NOT_NULL);
         LocalDateTime now = LocalDateTime.now();
         return builder()
                 .products(products)
