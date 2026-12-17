@@ -50,7 +50,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -156,6 +155,9 @@ public class SaleService {
      * <p>When the request carries payment method lines, their amounts must add
      * up to the sale total and are stored with the sale.</p>
      *
+     * <p>The daily sale number is reserved atomically per company and date by
+     * the repository, so concurrent sales cannot reuse it.</p>
+     *
      * @param request Create sale request.
      * @return Created sale response.
      * @throws ResourceNotFoundException when no company can be resolved, a product is missing from it or the user does not exist.
@@ -171,7 +173,7 @@ public class SaleService {
         String branchOid = resolveSaleBranchOid(request.getBranchOid());
         PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts(), branchOid);
 
-        Long saleNumber = generateDailySaleNumber(companyOid);
+        long saleNumber = saleRepository.nextDailySaleNumber(companyOid, LocalDate.now());
         List<SalePaymentMethod> paymentMethods = toPaymentMethods(request.getPaymentMethods());
         Sale sale = Sale.place(
                 saleNumber,
@@ -712,23 +714,6 @@ public class SaleService {
         }
         return productRepository.findByIds(companyOid, referencedOids).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity(), (first, second) -> first));
-    }
-
-    /**
-     * Generates the next daily sale number for the current company.
-     *
-     * @return Next available sale number for today.
-     */
-    private Long generateDailySaleNumber(CompanyOid companyOid) {
-        LocalDate today = LocalDate.now();
-        LocalDateTime startOfDay = DateUtils.startOfDay(today);
-        LocalDateTime endOfDay = DateUtils.endOfDay(today);
-
-        Optional<Long> highestSaleNumber = saleRepository.findBySaleDateBetween(companyOid, startOfDay, endOfDay)
-                .stream()
-                .map(Sale::getSaleNumber)
-                .max(Long::compareTo);
-        return highestSaleNumber.map(number -> number + 1).orElse(1L);
     }
 
     private record PreparedSale(List<SaleProduct> products, List<Product> updatedProducts) {

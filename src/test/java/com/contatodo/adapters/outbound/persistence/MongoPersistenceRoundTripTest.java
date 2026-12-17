@@ -4,6 +4,7 @@ import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.repositories.ProductRepository;
+import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,7 @@ import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -41,6 +43,9 @@ class MongoPersistenceRoundTripTest {
 
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired
+    private SaleRepository saleRepository;
 
     @Test
     void userRoundTripPreservesImmutableEntity() {
@@ -104,6 +109,17 @@ class MongoPersistenceRoundTripTest {
                 "7501234567890"
         );
         assertTrue(otherCompany.isEmpty());
+    }
+
+    @Test
+    void dailySaleNumbersAreConsecutivePerCompanyAndDate() {
+        CompanyOid companyOid = CompanyOid.of("company-counter");
+        LocalDate date = LocalDate.of(2026, 10, 15);
+
+        assertEquals(1L, saleRepository.nextDailySaleNumber(companyOid, date));
+        assertEquals(2L, saleRepository.nextDailySaleNumber(companyOid, date));
+        assertEquals(1L, saleRepository.nextDailySaleNumber(CompanyOid.of("other-counter"), date));
+        assertEquals(1L, saleRepository.nextDailySaleNumber(companyOid, date.plusDays(1)));
     }
 
     @Test

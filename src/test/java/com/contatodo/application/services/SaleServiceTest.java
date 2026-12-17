@@ -62,6 +62,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -116,6 +117,7 @@ class SaleServiceTest {
     @BeforeEach
     void setUp() {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
+        lenient().when(saleRepository.nextDailySaleNumber(any(), any())).thenReturn(1L);
         saleService = new SaleService(
                 saleRepository, expenseRepository, productRepository, dealRepository, userRepository,
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
@@ -281,7 +283,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithStock(5)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -674,7 +675,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithStock(5)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         SaleResponse expected = new SaleResponse();
         when(saleMapper.toResponse(any())).thenReturn(expected);
@@ -695,13 +695,31 @@ class SaleServiceTest {
     }
 
     @Test
+    void createSaleUsesTheAtomicallyReservedDailyNumberWithoutReadingTheDay() {
+        stubAuthenticatedContext();
+        stubCompany(CompanyOid.of("company-1"));
+        when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
+                .thenReturn(Optional.of(productWithStock(5)));
+        stubValidUnit();
+        when(saleRepository.nextDailySaleNumber(eq(CompanyOid.of("company-1")), any())).thenReturn(42L);
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
+
+        saleService.createSale(saleRequest(40.0));
+
+        ArgumentCaptor<Sale> saleCaptor = ArgumentCaptor.forClass(Sale.class);
+        verify(saleRepository).save(saleCaptor.capture());
+        assertEquals(42L, saleCaptor.getValue().getSaleNumber());
+        verify(saleRepository, never()).findBySaleDateBetween(any(), any(), any());
+    }
+
+    @Test
     void createSalePersistsTheRequestedPaymentMethods() {
         stubAuthenticatedContext();
         stubCompany(CompanyOid.of("company-1"));
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithStock(5)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -730,7 +748,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithBranch(5, 4)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -755,7 +772,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithBranch(5, 4)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -777,7 +793,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithBranch(10, 10)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -820,7 +835,6 @@ class SaleServiceTest {
                         .branches(List.of(new ProductBranch("branch-1", "Centro", 30)))
                         .build()));
         stubPackUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -909,7 +923,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithBranch(5, 4)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -983,7 +996,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-2"))
                 .thenReturn(Optional.of(secondProduct));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -1014,7 +1026,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithStock(10)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -1040,7 +1051,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithPack(30, 12)));
         stubPackUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -1064,7 +1074,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithPack(25, 10)));
         stubPackUnit();
-        when(saleRepository.findBySaleDateBetween(any(), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 
@@ -1229,7 +1238,6 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(companyOid, "product-1"))
                 .thenReturn(Optional.of(productWithStock(5)));
         stubValidUnit();
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any())).thenReturn(List.of());
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 

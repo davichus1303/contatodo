@@ -8,6 +8,7 @@ import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.PaymentMethodValidator;
 import com.contatodo.domain.entities.PaymentMethod;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.DefaultCatalog;
 import com.contatodo.domain.repositories.PaymentMethodRepository;
 import com.contatodo.shared.constants.PaymentMethodConstants;
 import com.contatodo.shared.constants.ResponseConstants;
@@ -147,27 +148,23 @@ public class PaymentMethodService {
     /**
      * Ensures only one non-deleted payment method is marked as default per company.
      *
-     * <p>When the target method is default, every other non-deleted method of the same
-     * company that is currently default is cleared and persisted. The target is excluded
-     * by identifier so the newly saved default remains the only one.</p>
+     * <p>The single-default rule lives in {@link DefaultCatalog}: when the target
+     * method is default, the catalog resolves the other defaults that must be
+     * cleared. The service only loads the company methods and persists the
+     * transitions returned by the domain.</p>
      *
      * @param companyOid Owning company of the target method.
      * @param target Saved target payment method.
      * @param errorMessage Message used when clearing another method fails.
      */
     private void enforceSingleDefault(CompanyOid companyOid, PaymentMethod target, String errorMessage) {
-        if (!Boolean.TRUE.equals(target.getIsDefault())) {
+        if (!target.isDefault()) {
             return;
         }
         List<PaymentMethod> companyMethods = paymentMethodRepository.findAllNotDeletedByCompany(companyOid);
-        for (PaymentMethod method : companyMethods) {
-            if (method.getId() != null && method.getId().equals(target.getId())) {
-                continue;
-            }
-            if (Boolean.TRUE.equals(method.getIsDefault())) {
-                PersistenceErrorTranslator.translate(
-                        () -> paymentMethodRepository.save(method.clearDefault()), errorMessage);
-            }
+        for (PaymentMethod method : DefaultCatalog.of(companyMethods).defaultsToClearFor(target)) {
+            PersistenceErrorTranslator.translate(
+                    () -> paymentMethodRepository.save(method), errorMessage);
         }
     }
 }

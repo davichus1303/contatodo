@@ -1,11 +1,13 @@
 package com.contatodo.adapters.outbound.persistence.adapter;
 
 import com.contatodo.adapters.outbound.persistence.document.SaleDocument;
+import com.contatodo.adapters.outbound.persistence.document.SaleNumberSequenceDocument;
 import com.contatodo.adapters.outbound.persistence.mapper.SalePersistenceMapper;
 import com.contatodo.adapters.outbound.persistence.repository.SaleMongoRepository;
 import com.contatodo.domain.entities.Sale;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.shared.constants.SaleConstants;
 import org.bson.BsonRegularExpression;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -15,9 +17,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.UpdateDefinition;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +30,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -52,6 +58,63 @@ class SaleRepositoryAdapterTest {
 
     private final LocalDateTime start = LocalDateTime.of(2026, 9, 1, 0, 0, 0);
     private final LocalDateTime end = LocalDateTime.of(2026, 9, 30, 23, 59, 59);
+
+    @Test
+    void nextDailySaleNumberUpsertsAndReturnsAnIncrementedCompanyDateCounter() {
+        SaleNumberSequenceDocument sequence = new SaleNumberSequenceDocument();
+        sequence.setValue(7L);
+        stubSequenceLookup(sequence);
+
+        long result = adapter.nextDailySaleNumber(CompanyOid.of("company-1"), LocalDate.of(2026, 9, 1));
+
+        assertEquals(7L, result);
+
+        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
+        ArgumentCaptor<UpdateDefinition> updateCaptor = ArgumentCaptor.forClass(UpdateDefinition.class);
+        ArgumentCaptor<FindAndModifyOptions> optionsCaptor = ArgumentCaptor.forClass(FindAndModifyOptions.class);
+        verify(mongoTemplate).findAndModify(
+                queryCaptor.capture(),
+                updateCaptor.capture(),
+                optionsCaptor.capture(),
+                eq(SaleNumberSequenceDocument.class),
+                eq(SaleNumberSequenceDocument.COLLECTION_NAME)
+        );
+        assertEquals("2026-09-01|company-1", queryCaptor.getValue().getQueryObject().get("_id"));
+        assertEquals(new Document("$inc", new Document("value", 1)), updateCaptor.getValue().getUpdateObject());
+        assertTrue(optionsCaptor.getValue().isUpsert());
+        assertTrue(optionsCaptor.getValue().isReturnNew());
+    }
+
+    @Test
+    void nextDailySaleNumberUsesAnEmptyCompanyKeyForRootSales() {
+        stubSequenceLookup(null);
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> adapter.nextDailySaleNumber(null, LocalDate.of(2026, 9, 1))
+        );
+
+        assertEquals(SaleConstants.SALE_NUMBER_SEQUENCE_UNAVAILABLE, exception.getMessage());
+        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).findAndModify(
+                queryCaptor.capture(),
+                any(UpdateDefinition.class),
+                any(FindAndModifyOptions.class),
+                eq(SaleNumberSequenceDocument.class),
+                eq(SaleNumberSequenceDocument.COLLECTION_NAME)
+        );
+        assertEquals("2026-09-01|", queryCaptor.getValue().getQueryObject().get("_id"));
+    }
+
+    private void stubSequenceLookup(SaleNumberSequenceDocument sequence) {
+        when(mongoTemplate.findAndModify(
+                any(Query.class),
+                any(UpdateDefinition.class),
+                any(FindAndModifyOptions.class),
+                eq(SaleNumberSequenceDocument.class),
+                eq(SaleNumberSequenceDocument.COLLECTION_NAME)
+        )).thenReturn(sequence);
+    }
 
     @Test
     void findCursorPageScopesByCompanyAppliesDateRangeAndCombinesNameWithCursor() {
