@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.model.Defaultable;
 import com.contatodo.shared.constants.ValidationConstants;
 import com.contatodo.shared.utils.EntityValidation;
 
@@ -12,7 +13,7 @@ import java.time.LocalDateTime;
  * {@link #markDeleted()} transition which returns a new instance.
  * Construction is only possible through {@link Builder#build()}.</p>
  */
-public final class PaymentMethod {
+public final class PaymentMethod implements Defaultable<PaymentMethod> {
 
     private final String id;
     private final String name;
@@ -70,10 +71,21 @@ public final class PaymentMethod {
     }
 
     /**
+     * Resolves whether this payment method is the company default.
+     *
+     * @return True when the default flag is set.
+     */
+    @Override
+    public boolean isDefault() {
+        return Boolean.TRUE.equals(this.isDefault);
+    }
+
+    /**
      * Clears the default flag when it is set.
      *
      * @return A new non-default instance when this method was default, otherwise this same instance.
      */
+    @Override
     public PaymentMethod clearDefault() {
         if (!Boolean.TRUE.equals(this.isDefault)) {
             return this;

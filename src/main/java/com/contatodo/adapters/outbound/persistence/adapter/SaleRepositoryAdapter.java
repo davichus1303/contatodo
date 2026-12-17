@@ -1,6 +1,7 @@
 package com.contatodo.adapters.outbound.persistence.adapter;
 
 import com.contatodo.adapters.outbound.persistence.document.SaleDocument;
+import com.contatodo.adapters.outbound.persistence.document.SaleNumberSequenceDocument;
 import com.contatodo.adapters.outbound.persistence.mapper.SalePersistenceMapper;
 import com.contatodo.adapters.outbound.persistence.repository.SaleMongoRepository;
 import com.contatodo.domain.entities.Sale;
@@ -10,9 +11,11 @@ import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.utils.DateUtils;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -59,6 +62,43 @@ public class SaleRepositoryAdapter implements SaleRepository {
         SaleDocument document = persistenceMapper.toDocument(sale);
         SaleDocument savedDocument = saleMongoRepository.save(document);
         return persistenceMapper.toEntity(savedDocument);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public long nextDailySaleNumber(CompanyOid companyOid, LocalDate date) {
+        Query query = Query.query(Criteria.where("_id").is(sequenceId(companyOid, date)));
+        Update update = new Update().inc("value", 1);
+        FindAndModifyOptions options = FindAndModifyOptions.options().upsert(true).returnNew(true);
+
+        SaleNumberSequenceDocument sequence = mongoTemplate.findAndModify(
+                query,
+                update,
+                options,
+                SaleNumberSequenceDocument.class,
+                SaleNumberSequenceDocument.COLLECTION_NAME
+        );
+        if (sequence == null) {
+            throw new IllegalStateException(SaleConstants.SALE_NUMBER_SEQUENCE_UNAVAILABLE);
+        }
+        return sequence.getValue();
+    }
+
+    /**
+     * Builds the per-company, per-day counter identifier.
+     *
+     * <p>Using the document identifier as the upsert key relies on MongoDB's
+     * unique {@code _id} index, so concurrent first reservations for the same
+     * company and date cannot create two counters.</p>
+     *
+     * @param companyOid Owning company, {@code null} keeps sales without a company.
+     * @param date Date of the counter.
+     * @return Stable counter identifier.
+     */
+    private String sequenceId(CompanyOid companyOid, LocalDate date) {
+        return date + "|" + (companyOid != null ? companyOid.value() : "");
     }
 
     /**

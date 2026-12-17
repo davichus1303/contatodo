@@ -6,10 +6,12 @@ import com.contatodo.application.dto.response.UnitOfMeasureResponse;
 import com.contatodo.application.mapper.UnitOfMeasureMapper;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.DefaultCatalog;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.UnitOfMeasureConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
+import com.contatodo.shared.utils.PersistenceErrorTranslator;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -86,34 +88,23 @@ public class UnitOfMeasureService {
     /**
      * Ensures the given unit is the only default unit of its company.
      *
-     * <p>When the target unit is flagged as default, every other non-deleted
-     * unit of the same company that still carries the default flag is
-     * persisted with the flag cleared. Non-default targets leave the company
-     * untouched.</p>
+     * <p>The single-default rule lives in {@link DefaultCatalog}: when the target
+     * unit is default, the catalog resolves the other defaults that must be
+     * cleared. The service only loads the company units and persists the
+     * transitions returned by the domain.</p>
      *
      * @param companyOid Owning company.
      * @param target Saved unit of measure being created or updated.
      * @param errorMessage Detail message used when clearing another default fails.
      */
     private void enforceSingleDefault(CompanyOid companyOid, UnitOfMeasure target, String errorMessage) {
-        if (!Boolean.TRUE.equals(target.getIsDefault())) {
+        if (!target.isDefault()) {
             return;
         }
         List<UnitOfMeasure> unitsOfMeasure = unitOfMeasureRepository.findAllNotDeletedByCompany(companyOid);
-        for (UnitOfMeasure unitOfMeasure : unitsOfMeasure) {
-            if (unitOfMeasure.getId() != null && unitOfMeasure.getId().equals(target.getId())) {
-                continue;
-            }
-            if (Boolean.TRUE.equals(unitOfMeasure.getIsDefault())) {
-                try {
-                    unitOfMeasureRepository.save(unitOfMeasure.clearDefault());
-                } catch (Exception e) {
-                    throw new InvalidRequestException(
-                            ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                            List.of(errorMessage)
-                    );
-                }
-            }
+        for (UnitOfMeasure cleared : DefaultCatalog.of(unitsOfMeasure).defaultsToClearFor(target)) {
+            PersistenceErrorTranslator.translate(
+                    () -> unitOfMeasureRepository.save(cleared), errorMessage);
         }
     }
 

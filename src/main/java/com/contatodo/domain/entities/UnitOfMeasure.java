@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.model.Defaultable;
 import com.contatodo.shared.constants.ValidationConstants;
 import com.contatodo.shared.utils.EntityValidation;
 
@@ -9,7 +10,7 @@ import com.contatodo.shared.utils.EntityValidation;
  * <p>Immutable; logical deletion is expressed through {@link #markDeleted()}.
  * Construction is only possible through {@link Builder#build()}.</p>
  */
-public final class UnitOfMeasure {
+public final class UnitOfMeasure implements Defaultable<UnitOfMeasure> {
 
     private final String id;
     private final String name;
@@ -81,10 +82,21 @@ public final class UnitOfMeasure {
     }
 
     /**
+     * Resolves whether this unit of measure is the company default.
+     *
+     * @return True when the default flag is set.
+     */
+    @Override
+    public boolean isDefault() {
+        return Boolean.TRUE.equals(this.isDefault);
+    }
+
+    /**
      * Clears the default flag when it is set.
      *
      * @return A new non-default instance when this unit was default, otherwise this same instance.
      */
+    @Override
     public UnitOfMeasure clearDefault() {
         if (!Boolean.TRUE.equals(this.isDefault)) {
             return this;
