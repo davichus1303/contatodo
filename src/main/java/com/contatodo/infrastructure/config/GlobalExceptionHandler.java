@@ -13,6 +13,7 @@ import com.contatodo.shared.exceptions.UserAlreadyExistsException;
 import com.contatodo.shared.response.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -53,6 +54,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidEntityStateException.class)
     public ResponseEntity<ErrorResponse> handleInvalidEntityStateException(InvalidEntityStateException exception) {
         return buildResponse(HttpStatus.BAD_REQUEST, exception.getMessage(), List.of());
+    }
+
+    /**
+     * Handles optimistic locking conflicts raised when a persisted document was
+     * modified by a concurrent process between read and write.
+     *
+     * @param exception Optimistic locking failure exception.
+     * @return 409 response asking the client to retry.
+     */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLockingFailureException(
+            OptimisticLockingFailureException exception) {
+        return buildResponse(HttpStatus.CONFLICT, ResponseConstants.CONCURRENT_MODIFICATION_MESSAGE, List.of());
     }
 
     /**

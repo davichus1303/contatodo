@@ -1,6 +1,7 @@
 package com.contatodo.application.services;
 
 import com.contatodo.application.cache.ReadThroughCache;
+import com.contatodo.application.dto.BranchStockTransfer;
 import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
@@ -873,6 +874,98 @@ class ProductServiceTest {
 
         verify(branchRepository, never()).findNotDeletedByCompanyAndOid(any(), any());
         verify(productMapper).applyUpdate(eq(existing), any(), eq("editor-1"), isNull());
+    }
+
+    @Test
+    void transferBranchStockLoadsProductsInASingleQueryAndSavesTheUpdatedOnes() {
+        Product product = transferableProduct("p-1");
+        BranchStockTransfer transfer = new BranchStockTransfer("p-1", "b-1", "b-2", 3, "Centro", "Norte");
+        when(productRepository.findByIds(eq(CompanyOid.of("company-1")), any()))
+                .thenReturn(List.of(product));
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<Product> result = productService.transferBranchStock(
+                CompanyOid.of("company-1"), List.of(transfer));
+
+        assertEquals(1, result.size());
+        assertEquals(7, branchQuantity(result.get(0), "b-1"));
+        assertEquals(3, branchQuantity(result.get(0), "b-2"));
+        verify(productRepository, times(1)).findByIds(any(), any());
+        verify(productRepository, times(1)).save(any());
+    }
+
+    @Test
+    void transferBranchStockRejectsWhenABatchedProductIsMissing() {
+        BranchStockTransfer transfer = new BranchStockTransfer("missing", "b-1", "b-2", 1, "Centro", "Norte");
+        when(productRepository.findByIds(any(), any())).thenReturn(List.of());
+
+        assertThrows(ResourceNotFoundException.class, () -> productService.transferBranchStock(
+                CompanyOid.of("company-1"), List.of(transfer)));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void revertBranchStockRestoresTheOriginAndDebitsTheDestination() {
+        Product product = Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .isActive(true)
+                .byUserOid("user-1")
+                .companyOid(CompanyOid.of("company-1"))
+                .branches(List.of(
+                        new ProductBranch("b-1", "Centro", 5),
+                        new ProductBranch("b-2", "Norte", 5)
+                ))
+                .build();
+        BranchStockTransfer transfer = new BranchStockTransfer("p-1", "b-1", "b-2", 2, "Centro", "Norte");
+        when(productRepository.findByIds(any(), any())).thenReturn(List.of(product));
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<Product> result = productService.revertBranchStock(
+                CompanyOid.of("company-1"), List.of(transfer));
+
+        assertEquals(1, result.size());
+        assertEquals(7, branchQuantity(result.get(0), "b-1"));
+        assertEquals(3, branchQuantity(result.get(0), "b-2"));
+        verify(productRepository, times(1)).save(any());
+    }
+
+    @Test
+    void revertBranchStockSkipsProductsThatNoLongerExist() {
+        BranchStockTransfer transfer = new BranchStockTransfer("gone", "b-1", "b-2", 1, "Centro", "Norte");
+        when(productRepository.findByIds(any(), any())).thenReturn(List.of());
+
+        List<Product> result = productService.revertBranchStock(
+                CompanyOid.of("company-1"), List.of(transfer));
+
+        assertTrue(result.isEmpty());
+        verify(productRepository, never()).save(any());
+    }
+
+    private Product transferableProduct(String id) {
+        return Product.builder()
+                .id(id)
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .isActive(true)
+                .byUserOid("user-1")
+                .companyOid(CompanyOid.of("company-1"))
+                .branches(List.of(new ProductBranch("b-1", "Centro", 10)))
+                .build();
+    }
+
+    private int branchQuantity(Product product, String branchOid) {
+        return product.getBranches().stream()
+                .filter(branch -> branch.branchOid().equals(branchOid))
+                .mapToInt(ProductBranch::quantity)
+                .sum();
     }
 
     private void stubCreateProduct(String companyOid) {

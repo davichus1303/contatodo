@@ -2,6 +2,7 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.cache.CompanyCacheKey;
 import com.contatodo.application.cache.ReadThroughCache;
+import com.contatodo.application.dto.BranchStockTransfer;
 import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
@@ -28,6 +29,7 @@ import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -491,6 +493,116 @@ public class ProductService {
                         branch.getName(),
                         requestedBranch.getQuantity()
                 ));
+    }
+
+    /**
+     * Applies a batch of branch stock transfers to the products of a company.
+     *
+     * <p>Every instruction is resolved in memory first: each product is loaded
+     * once, all of its movements are applied through the domain transition and
+     * only then are the updated products persisted, so a failing instruction
+     * never leaves a partially moved batch behind. The aggregate stock is not
+     * altered because the quantity only moves between branches.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param transfers Stock movements to apply, in base units.
+     * @return Products with the applied movements.
+     * @throws ResourceNotFoundException when a product does not exist in the company.
+     */
+    public List<Product> transferBranchStock(CompanyOid companyOid, List<BranchStockTransfer> transfers) {
+        Map<String, List<BranchStockTransfer>> transfersByProduct = groupByProduct(transfers);
+        Map<String, Product> productsByOid = findProductsByOid(companyOid, transfersByProduct.keySet());
+        Map<String, Product> updatedByOid = new LinkedHashMap<>();
+        for (Map.Entry<String, List<BranchStockTransfer>> entry : transfersByProduct.entrySet()) {
+            Product product = productsByOid.get(entry.getKey());
+            if (product == null) {
+                throw new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND);
+            }
+            Product updated = product;
+            for (BranchStockTransfer transfer : entry.getValue()) {
+                updated = updated.transferBranchQuantity(
+                        transfer.originBranchOid(),
+                        transfer.destinationBranchOid(),
+                        transfer.quantity(),
+                        transfer.destinationBranchName()
+                );
+            }
+            updatedByOid.put(entry.getKey(), updated);
+        }
+        List<Product> updatedProducts = List.copyOf(updatedByOid.values());
+        updatedProducts.forEach(productRepository::save);
+        evictProductViews(companyOid);
+        return updatedProducts;
+    }
+
+    /**
+     * Reverts a batch of branch stock transfers for the products of a company.
+     *
+     * <p>Used when a transfer is deleted or edited: the origin branch is
+     * credited back and the destination branch is debited, restoring the
+     * quantities the products had before the transfer. Products that no
+     * longer exist are skipped so the historical record can still be
+     * removed.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param transfers Stock movements to revert, in base units.
+     * @return Products whose branch quantities were reverted.
+     */
+    public List<Product> revertBranchStock(CompanyOid companyOid, List<BranchStockTransfer> transfers) {
+        Map<String, List<BranchStockTransfer>> transfersByProduct = groupByProduct(transfers);
+        Map<String, Product> productsByOid = findProductsByOid(companyOid, transfersByProduct.keySet());
+        Map<String, Product> updatedByOid = new LinkedHashMap<>();
+        for (Map.Entry<String, List<BranchStockTransfer>> entry : transfersByProduct.entrySet()) {
+            Product product = productsByOid.get(entry.getKey());
+            if (product == null) {
+                continue;
+            }
+            Product updated = product;
+            for (BranchStockTransfer transfer : entry.getValue()) {
+                updated = updated.revertBranchTransfer(
+                        transfer.originBranchOid(),
+                        transfer.destinationBranchOid(),
+                        transfer.quantity(),
+                        transfer.originBranchName()
+                );
+            }
+            updatedByOid.put(entry.getKey(), updated);
+        }
+        List<Product> updatedProducts = List.copyOf(updatedByOid.values());
+        updatedProducts.forEach(productRepository::save);
+        evictProductViews(companyOid);
+        return updatedProducts;
+    }
+
+    /**
+     * Groups stock transfer instructions by product identifier preserving order.
+     *
+     * @param transfers Stock movements to group.
+     * @return Movements keyed by product identifier.
+     */
+    private Map<String, List<BranchStockTransfer>> groupByProduct(List<BranchStockTransfer> transfers) {
+        Map<String, List<BranchStockTransfer>> transfersByProduct = new LinkedHashMap<>();
+        for (BranchStockTransfer transfer : transfers) {
+            transfersByProduct
+                    .computeIfAbsent(transfer.productOid(), oid -> new ArrayList<>())
+                    .add(transfer);
+        }
+        return transfersByProduct;
+    }
+
+    /**
+     * Loads the referenced products of a company in a single query.
+     *
+     * @param companyOid Owning company identifier.
+     * @param productOids Product identifiers to resolve.
+     * @return Products found inside the company keyed by identifier.
+     */
+    private Map<String, Product> findProductsByOid(CompanyOid companyOid, Set<String> productOids) {
+        if (productOids.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findByIds(companyOid, productOids).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (first, second) -> first));
     }
 
     /**
