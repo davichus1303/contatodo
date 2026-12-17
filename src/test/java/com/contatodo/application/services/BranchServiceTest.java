@@ -2,7 +2,7 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.dto.request.CreateBranchRequest;
 import com.contatodo.application.dto.request.UpdateBranchRequest;
-import com.contatodo.application.dto.response.BranchDto;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.mapper.BranchMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.BranchValidator;
@@ -80,14 +80,14 @@ class BranchServiceTest {
     @Test
     void getBranchesResolvesTheCompanyAndReturnsEveryNonDeletedBranch() {
         Branch branch = branch();
-        BranchDto response = response();
+        BranchResponse response = response();
         when(companyService.resolveReadCompanyOid("param-company"))
                 .thenReturn(CompanyOid.of("resolved-company"));
         when(branchRepository.findAllNotDeletedByCompany(CompanyOid.of("resolved-company")))
                 .thenReturn(List.of(branch));
         when(branchMapper.toResponseList(List.of(branch))).thenReturn(List.of(response));
 
-        List<BranchDto> result = branchService.getBranches("param-company");
+        List<BranchResponse> result = branchService.getBranches("param-company");
 
         assertEquals(List.of(response), result);
         verify(branchRepository).findAllNotDeletedByCompany(CompanyOid.of("resolved-company"));
@@ -112,7 +112,7 @@ class BranchServiceTest {
         CreateBranchRequest request = createRequest();
         Branch entity = branch();
         Branch saved = branch();
-        BranchDto response = response();
+        BranchResponse response = response();
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(branchRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Downtown"))
                 .thenReturn(Optional.empty());
@@ -121,7 +121,7 @@ class BranchServiceTest {
         when(branchRepository.save(entity)).thenReturn(saved);
         when(branchMapper.toResponse(saved)).thenReturn(response);
 
-        BranchDto result = branchService.createBranch(request);
+        BranchResponse result = branchService.createBranch(request);
 
         assertEquals(response, result);
         verify(branchRepository).findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Downtown");
@@ -170,14 +170,14 @@ class BranchServiceTest {
         request.setName("North");
         Branch existing = branch();
         Branch updated = branch();
-        BranchDto response = response();
+        BranchResponse response = response();
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(branchValidator.requireExisting(CompanyOid.of("company-1"), "b-1")).thenReturn(existing);
         when(branchMapper.applyUpdate(existing, request, "company-1")).thenReturn(updated);
         when(branchRepository.save(updated)).thenReturn(updated);
         when(branchMapper.toResponse(updated)).thenReturn(response);
 
-        BranchDto result = branchService.updateBranch("b-1", "company-1", request);
+        BranchResponse result = branchService.updateBranch("b-1", "company-1", request);
 
         assertEquals(response, result);
         verify(branchValidator).requireExisting(CompanyOid.of("company-1"), "b-1");
@@ -313,15 +313,15 @@ class BranchServiceTest {
                 .build();
     }
 
-    private BranchDto response() {
-        BranchDto response = new BranchDto();
+    private BranchResponse response() {
+        BranchResponse response = new BranchResponse();
         response.setId("b-1");
         response.setName("Downtown");
         response.setUbication("Main street 100");
         response.setPhoneNumber("555-0100");
         response.setCompanyOid("company-1");
         response.setByUserOid("user-1");
-        response.setIsDelete(false);
+        response.setIsDeleted(false);
         response.setIsActive(true);
         return response;
     }

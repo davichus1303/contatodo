@@ -31,7 +31,6 @@ import com.contatodo.shared.utils.PersistenceErrorTranslator;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -149,12 +148,12 @@ public class ProductTransferService {
             String direction,
             int size
     ) {
-        String normalizedDirection = normalizeDirection(direction);
+        String normalizedDirection = CursorCodec.normalizeDirection(direction);
         validatePageParams(size, sortBy, sortDirection, normalizedDirection);
         boolean ascending = ProductTransferConstants.TRANSFER_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection);
         boolean forward = CursorConstants.DIRECTION_NEXT.equals(normalizedDirection);
-        CursorCodec.Parts cursorParts = decodeCursor(cursor);
-        LocalDateTime cursorDate = cursorParts != null ? parseCursorDate(cursorParts.value()) : null;
+        CursorCodec.Parts cursorParts = CursorCodec.decodeRequired(cursor);
+        LocalDateTime cursorDate = cursorParts != null ? CursorCodec.parseDate(cursorParts.value()) : null;
         String cursorId = cursorParts != null ? cursorParts.id() : null;
 
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
@@ -476,51 +475,23 @@ public class ProductTransferService {
     }
 
     /**
-     * Normalizes the navigation direction, defaulting to forward.
+     * Saves a transfer translating persistence failures into a formatted request
+     * error handled by the global exception handler.
      *
-     * @param direction Requested direction, may be null or blank.
-     * @return Canonical lowercase direction.
+     * @param productTransfer Transfer to save.
+     * @param errorMessage Message used when the save fails.
+     * @return Saved transfer.
+     * @throws InvalidRequestException when the save fails.
      */
-    private String normalizeDirection(String direction) {
-        return direction == null || direction.isBlank()
-                ? CursorConstants.DIRECTION_NEXT
-                : direction.toLowerCase();
-    }
-
-    /**
-     * Decodes an opaque cursor.
-     *
-     * @param cursor Cursor supplied by the caller, may be null or blank.
-     * @return Decoded parts, or null for the first page.
-     * @throws InvalidRequestException when the cursor is present but malformed.
-     */
-    private CursorCodec.Parts decodeCursor(String cursor) {
-        if (cursor == null || cursor.isBlank()) {
-            return null;
-        }
-        return CursorCodec.decode(cursor).orElseThrow(this::invalidCursor);
-    }
-
-    /**
-     * Parses the creation date carried by a transfer cursor.
-     *
-     * @param value Raw cursor value.
-     * @return Parsed date.
-     * @throws InvalidRequestException when the value is not a valid timestamp.
-     */
-    private LocalDateTime parseCursorDate(String value) {
+    private ProductTransfer saveTransfer(ProductTransfer productTransfer, String errorMessage) {
         try {
-            return LocalDateTime.parse(value);
-        } catch (DateTimeParseException exception) {
-            throw invalidCursor();
+            return productTransferRepository.save(productTransfer);
+        } catch (RuntimeException exception) {
+            throw new InvalidRequestException(
+                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                    List.of(errorMessage)
+            );
         }
-    }
-
-    private InvalidRequestException invalidCursor() {
-        return new InvalidRequestException(
-                ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                List.of(CursorConstants.CURSOR_INVALID)
-        );
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.contatodo.adapters.inbound.web;
 
-import com.contatodo.application.dto.response.BranchDto;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.services.BranchService;
 import com.contatodo.infrastructure.security.JwtService;
 import org.junit.jupiter.api.Test;
@@ -54,7 +54,7 @@ class BranchControllerTest {
                 .andExpect(jsonPath("$.data[0].phoneNumber").value("555-0100"))
                 .andExpect(jsonPath("$.data[0].companyOid").value("c1"))
                 .andExpect(jsonPath("$.data[0].byUserOid").value("u1"))
-                .andExpect(jsonPath("$.data[0].isDelete").value(false))
+                .andExpect(jsonPath("$.data[0].isDeleted").value(false))
                 .andExpect(jsonPath("$.data[0].isActive").value(true));
     }
 
@@ -103,9 +103,9 @@ class BranchControllerTest {
                 .andExpect(jsonPath("$.data").isEmpty());
     }
 
-    private BranchDto branchResponse() {
+    private BranchResponse branchResponse() {
         LocalDateTime createdDate = LocalDateTime.of(2024, 1, 1, 10, 0);
-        BranchDto response = new BranchDto();
+        BranchResponse response = new BranchResponse();
         response.setId("b1");
         response.setName("Downtown");
         response.setUbication("Main street 100");
@@ -114,7 +114,7 @@ class BranchControllerTest {
         response.setCreatedDate(createdDate);
         response.setUpdatedDate(createdDate);
         response.setByUserOid("u1");
-        response.setIsDelete(false);
+        response.setIsDeleted(false);
         response.setIsActive(true);
         return response;
     }

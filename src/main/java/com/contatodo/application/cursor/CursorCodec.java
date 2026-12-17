@@ -1,7 +1,14 @@
 package com.contatodo.application.cursor;
 
+import com.contatodo.shared.constants.CursorConstants;
+import com.contatodo.shared.constants.ResponseConstants;
+import com.contatodo.shared.exceptions.InvalidRequestException;
+
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -53,6 +60,74 @@ public final class CursorCodec {
         } catch (IllegalArgumentException exception) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * Decodes an opaque cursor that must be valid when present.
+     *
+     * @param cursor Cursor supplied by the caller, may be null or blank.
+     * @return Decoded parts, or null when the cursor is absent.
+     * @throws InvalidRequestException when the cursor is present but malformed.
+     */
+    public static Parts decodeRequired(String cursor) {
+        if (cursor == null || cursor.isBlank()) {
+            return null;
+        }
+        return decode(cursor).orElseThrow(CursorCodec::invalidCursor);
+    }
+
+    /**
+     * Normalizes the navigation direction, defaulting to forward.
+     *
+     * @param direction Requested direction, may be null or blank.
+     * @return Canonical lowercase direction.
+     */
+    public static String normalizeDirection(String direction) {
+        return direction == null || direction.isBlank()
+                ? CursorConstants.DIRECTION_NEXT
+                : direction.toLowerCase();
+    }
+
+    /**
+     * Parses the date carried by a cursor.
+     *
+     * @param value Raw cursor value.
+     * @return Parsed date.
+     * @throws InvalidRequestException when the value is not a valid timestamp.
+     */
+    public static LocalDateTime parseDate(String value) {
+        try {
+            return LocalDateTime.parse(value);
+        } catch (DateTimeParseException exception) {
+            throw invalidCursor();
+        }
+    }
+
+    /**
+     * Parses the numeric value carried by a cursor.
+     *
+     * @param value Raw cursor value.
+     * @return Parsed number.
+     * @throws InvalidRequestException when the value is not a number.
+     */
+    public static Double parseDouble(String value) {
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException exception) {
+            throw invalidCursor();
+        }
+    }
+
+    /**
+     * Builds the validation error raised when a cursor is malformed.
+     *
+     * @return Invalid request exception describing the malformed cursor.
+     */
+    public static InvalidRequestException invalidCursor() {
+        return new InvalidRequestException(
+                ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                List.of(CursorConstants.CURSOR_INVALID)
+        );
     }
 
     /**

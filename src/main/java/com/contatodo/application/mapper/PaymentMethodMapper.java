@@ -2,8 +2,8 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreatePaymentMethodRequest;
 import com.contatodo.application.dto.request.UpdatePaymentMethodRequest;
-import com.contatodo.application.dto.response.PaymentMethodDto;
 import com.contatodo.application.dto.response.PaymentMethodResponse;
+import com.contatodo.application.dto.response.PaymentMethodReferenceResponse;
 import com.contatodo.domain.entities.PaymentMethod;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * Mapper for payment method entities and DTOs.
  */
 @Component
-public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, PaymentMethodDto> {
+public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, PaymentMethodResponse> {
 
     /**
      * Maps a create request to a domain entity.
@@ -44,8 +44,8 @@ public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, Paymen
      * @param paymentMethod Payment method entity.
      * @return Payment method response.
      */
-    public PaymentMethodDto toResponse(PaymentMethod paymentMethod) {
-        PaymentMethodDto response = new PaymentMethodDto();
+    public PaymentMethodResponse toResponse(PaymentMethod paymentMethod) {
+        PaymentMethodResponse response = new PaymentMethodResponse();
         response.setId(paymentMethod.getId());
         response.setName(paymentMethod.getName());
         response.setDescription(paymentMethod.getDescription());
@@ -53,7 +53,7 @@ public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, Paymen
         response.setCreatedDate(paymentMethod.getCreatedDate());
         response.setUpdatedDate(paymentMethod.getUpdatedDate());
         response.setByUserOid(paymentMethod.getByUserOid());
-        response.setIsDelete(paymentMethod.getIsDelete());
+        response.setIsDeleted(paymentMethod.getIsDelete());
         response.setIsActive(paymentMethod.getIsActive());
         response.setIsDefault(paymentMethod.getIsDefault());
         return response;
@@ -65,8 +65,8 @@ public class PaymentMethodMapper implements ResponseMapper<PaymentMethod, Paymen
      * @param paymentMethod Payment method entity.
      * @return Payment method reference with only the identifier and name.
      */
-    public PaymentMethodResponse toReferenceResponse(PaymentMethod paymentMethod) {
-        PaymentMethodResponse response = new PaymentMethodResponse();
+    public PaymentMethodReferenceResponse toReferenceResponse(PaymentMethod paymentMethod) {
+        PaymentMethodReferenceResponse response = new PaymentMethodReferenceResponse();
         response.setOid(paymentMethod.getId());
         response.setName(paymentMethod.getName());
         return response;

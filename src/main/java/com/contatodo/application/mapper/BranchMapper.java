@@ -2,8 +2,8 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreateBranchRequest;
 import com.contatodo.application.dto.request.UpdateBranchRequest;
-import com.contatodo.application.dto.response.BranchDto;
 import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchReferenceResponse;
 import com.contatodo.domain.entities.Branch;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * Mapper for branch entities and DTOs.
  */
 @Component
-public class BranchMapper implements ResponseMapper<Branch, BranchDto> {
+public class BranchMapper implements ResponseMapper<Branch, BranchResponse> {
 
     /**
      * Maps a create request to a domain entity.
@@ -44,8 +44,8 @@ public class BranchMapper implements ResponseMapper<Branch, BranchDto> {
      * @param branch Branch entity.
      * @return Branch response.
      */
-    public BranchDto toResponse(Branch branch) {
-        BranchDto response = new BranchDto();
+    public BranchResponse toResponse(Branch branch) {
+        BranchResponse response = new BranchResponse();
         response.setId(branch.getId());
         response.setName(branch.getName());
         response.setUbication(branch.getUbication());
@@ -54,7 +54,7 @@ public class BranchMapper implements ResponseMapper<Branch, BranchDto> {
         response.setCreatedDate(branch.getCreatedDate());
         response.setUpdatedDate(branch.getUpdatedDate());
         response.setByUserOid(branch.getByUserOid());
-        response.setIsDelete(branch.getIsDelete());
+        response.setIsDeleted(branch.getIsDelete());
         response.setIsActive(branch.getIsActive());
         return response;
     }
@@ -65,8 +65,8 @@ public class BranchMapper implements ResponseMapper<Branch, BranchDto> {
      * @param branch Branch entity.
      * @return Branch reference with only the identifier and name.
      */
-    public BranchResponse toReferenceResponse(Branch branch) {
-        BranchResponse response = new BranchResponse();
+    public BranchReferenceResponse toReferenceResponse(Branch branch) {
+        BranchReferenceResponse response = new BranchReferenceResponse();
         response.setOid(branch.getId());
         response.setName(branch.getName());
         return response;

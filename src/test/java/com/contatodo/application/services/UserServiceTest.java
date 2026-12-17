@@ -4,7 +4,7 @@ import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchReferenceResponse;
 import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.dto.response.LoginResponse;
 import com.contatodo.application.dto.response.RoleResponse;
@@ -183,8 +183,8 @@ class UserServiceTest {
         return Branch.builder().id(id).name(name).build();
     }
 
-    private BranchResponse branchRequest(String oid) {
-        BranchResponse branch = new BranchResponse();
+    private BranchReferenceResponse branchRequest(String oid) {
+        BranchReferenceResponse branch = new BranchReferenceResponse();
         branch.setOid(oid);
         return branch;
     }

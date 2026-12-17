@@ -1,19 +1,32 @@
 package com.contatodo.application.dto.response;
 
+import java.time.LocalDateTime;
+
 /**
- * Response DTO for a branch reference, exposing only the identifier and name.
+ * DTO for a branch.
  */
 public class BranchResponse {
 
-    private String oid;
+    private String id;
     private String name;
+    private String ubication;
+    private String phoneNumber;
+    private String companyOid;
+    private LocalDateTime createdDate;
+    private LocalDateTime updatedDate;
+    private String byUserOid;
+    private Boolean isDeleted;
+    private Boolean isActive;
 
-    public String getOid() {
-        return oid;
+    public BranchResponse() {
     }
 
-    public void setOid(String oid) {
-        this.oid = oid;
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
     }
 
     public String getName() {
@@ -22,5 +35,69 @@ public class BranchResponse {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getUbication() {
+        return ubication;
+    }
+
+    public void setUbication(String ubication) {
+        this.ubication = ubication;
+    }
+
+    public String getPhoneNumber() {
+        return phoneNumber;
+    }
+
+    public void setPhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
+    }
+
+    public LocalDateTime getCreatedDate() {
+        return createdDate;
+    }
+
+    public void setCreatedDate(LocalDateTime createdDate) {
+        this.createdDate = createdDate;
+    }
+
+    public LocalDateTime getUpdatedDate() {
+        return updatedDate;
+    }
+
+    public void setUpdatedDate(LocalDateTime updatedDate) {
+        this.updatedDate = updatedDate;
+    }
+
+    public String getByUserOid() {
+        return byUserOid;
+    }
+
+    public void setByUserOid(String byUserOid) {
+        this.byUserOid = byUserOid;
+    }
+
+    public Boolean getIsDeleted() {
+        return isDeleted;
+    }
+
+    public void setIsDeleted(Boolean isDeleted) {
+        this.isDeleted = isDeleted;
+    }
+
+    public Boolean getIsActive() {
+        return isActive;
+    }
+
+    public void setIsActive(Boolean isActive) {
+        this.isActive = isActive;
     }
 }

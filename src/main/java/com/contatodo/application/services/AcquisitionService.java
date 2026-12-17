@@ -36,7 +36,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -192,10 +191,10 @@ public class AcquisitionService {
             String direction,
             int size
     ) {
-        String normalizedDirection = normalizeDirection(direction);
+        String normalizedDirection = CursorCodec.normalizeDirection(direction);
         validatePageParams(size, normalizedDirection);
-        CursorCodec.Parts cursorParts = decodeCursor(cursor);
-        LocalDateTime cursorDate = cursorParts != null ? parseCursorDate(cursorParts.value()) : null;
+        CursorCodec.Parts cursorParts = CursorCodec.decodeRequired(cursor);
+        LocalDateTime cursorDate = cursorParts != null ? CursorCodec.parseDate(cursorParts.value()) : null;
         String cursorId = cursorParts != null ? cursorParts.id() : null;
         boolean forward = CursorConstants.DIRECTION_NEXT.equals(normalizedDirection);
 
@@ -254,53 +253,6 @@ public class AcquisitionService {
         return CursorCodec.encode(date.toString(), acquisition.getId());
     }
 
-    /**
-     * Normalizes the navigation direction, defaulting to forward.
-     *
-     * @param direction Requested direction, may be null or blank.
-     * @return Canonical lowercase direction.
-     */
-    private String normalizeDirection(String direction) {
-        return direction == null || direction.isBlank()
-                ? CursorConstants.DIRECTION_NEXT
-                : direction.toLowerCase();
-    }
-
-    /**
-     * Decodes an opaque cursor.
-     *
-     * @param cursor Cursor supplied by the caller, may be null or blank.
-     * @return Decoded parts, or null for the first page.
-     * @throws InvalidRequestException when the cursor is present but malformed.
-     */
-    private CursorCodec.Parts decodeCursor(String cursor) {
-        if (cursor == null || cursor.isBlank()) {
-            return null;
-        }
-        return CursorCodec.decode(cursor).orElseThrow(this::invalidCursor);
-    }
-
-    /**
-     * Parses the date carried by an acquisition cursor.
-     *
-     * @param value Raw cursor value.
-     * @return Parsed date.
-     * @throws InvalidRequestException when the value is not a valid timestamp.
-     */
-    private LocalDateTime parseCursorDate(String value) {
-        try {
-            return LocalDateTime.parse(value);
-        } catch (DateTimeParseException exception) {
-            throw invalidCursor();
-        }
-    }
-
-    private InvalidRequestException invalidCursor() {
-        return new InvalidRequestException(
-                ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                List.of(CursorConstants.CURSOR_INVALID)
-        );
-    }
 
     /**
      * Computes the aggregated totals of the acquisitions within a date range.

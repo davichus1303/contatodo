@@ -4,6 +4,8 @@ import com.contatodo.application.dto.request.CreateDealRequest;
 import com.contatodo.application.dto.request.UpdateDealRequest;
 import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.mapper.DealMapper;
+import com.contatodo.application.validators.DealValidator;
+import com.contatodo.shared.validators.FieldValidator;
 import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.DealRepository;
@@ -50,7 +52,8 @@ class DealServiceTest {
                 dealRepository,
                 new DealMapper(),
                 companyService,
-                new ConcurrentMapCacheManager()
+                new ConcurrentMapCacheManager(),
+                new DealValidator(new FieldValidator())
         );
     }
 

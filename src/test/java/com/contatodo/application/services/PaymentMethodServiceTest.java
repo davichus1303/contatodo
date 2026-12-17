@@ -2,7 +2,7 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.dto.request.CreatePaymentMethodRequest;
 import com.contatodo.application.dto.request.UpdatePaymentMethodRequest;
-import com.contatodo.application.dto.response.PaymentMethodDto;
+import com.contatodo.application.dto.response.PaymentMethodResponse;
 import com.contatodo.application.mapper.PaymentMethodMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.PaymentMethodValidator;
@@ -80,14 +80,14 @@ class PaymentMethodServiceTest {
     @Test
     void getPaymentMethodsResolvesTheCompanyAndReturnsEveryNonDeletedPaymentMethod() {
         PaymentMethod paymentMethod = paymentMethod();
-        PaymentMethodDto response = response();
+        PaymentMethodResponse response = response();
         when(companyService.resolveReadCompanyOid("param-company"))
                 .thenReturn(CompanyOid.of("resolved-company"));
         when(paymentMethodRepository.findAllNotDeletedByCompany(CompanyOid.of("resolved-company")))
                 .thenReturn(List.of(paymentMethod));
         when(paymentMethodMapper.toResponseList(List.of(paymentMethod))).thenReturn(List.of(response));
 
-        List<PaymentMethodDto> result = paymentMethodService.getPaymentMethods("param-company");
+        List<PaymentMethodResponse> result = paymentMethodService.getPaymentMethods("param-company");
 
         assertEquals(List.of(response), result);
         verify(paymentMethodRepository).findAllNotDeletedByCompany(CompanyOid.of("resolved-company"));
@@ -112,7 +112,7 @@ class PaymentMethodServiceTest {
         CreatePaymentMethodRequest request = createRequest();
         PaymentMethod entity = paymentMethod();
         PaymentMethod saved = paymentMethod();
-        PaymentMethodDto response = response();
+        PaymentMethodResponse response = response();
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(paymentMethodRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Cash"))
                 .thenReturn(Optional.empty());
@@ -121,7 +121,7 @@ class PaymentMethodServiceTest {
         when(paymentMethodRepository.save(entity)).thenReturn(saved);
         when(paymentMethodMapper.toResponse(saved)).thenReturn(response);
 
-        PaymentMethodDto result = paymentMethodService.createPaymentMethod(request);
+        PaymentMethodResponse result = paymentMethodService.createPaymentMethod(request);
 
         assertEquals(response, result);
         verify(paymentMethodRepository).findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Cash");
@@ -134,7 +134,7 @@ class PaymentMethodServiceTest {
         request.setIsDefault(true);
         PaymentMethod entity = paymentMethod(null, true);
         PaymentMethod saved = paymentMethod("pm-2", true);
-        PaymentMethodDto response = response();
+        PaymentMethodResponse response = response();
         PaymentMethod otherDefault = paymentMethod("pm-1", true);
         PaymentMethod otherNonDefault = paymentMethod("pm-3", false);
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
@@ -147,7 +147,7 @@ class PaymentMethodServiceTest {
                 .thenReturn(List.of(saved, otherDefault, otherNonDefault));
         when(paymentMethodMapper.toResponse(saved)).thenReturn(response);
 
-        PaymentMethodDto result = paymentMethodService.createPaymentMethod(request);
+        PaymentMethodResponse result = paymentMethodService.createPaymentMethod(request);
 
         assertEquals(response, result);
         verify(paymentMethodRepository).save(entity);
@@ -223,14 +223,14 @@ class PaymentMethodServiceTest {
         request.setName("Card");
         PaymentMethod existing = paymentMethod();
         PaymentMethod updated = paymentMethod();
-        PaymentMethodDto response = response();
+        PaymentMethodResponse response = response();
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(paymentMethodValidator.requireExisting(CompanyOid.of("company-1"), "pm-1")).thenReturn(existing);
         when(paymentMethodMapper.applyUpdate(existing, request, "company-1")).thenReturn(updated);
         when(paymentMethodRepository.save(updated)).thenReturn(updated);
         when(paymentMethodMapper.toResponse(updated)).thenReturn(response);
 
-        PaymentMethodDto result = paymentMethodService.updatePaymentMethod("pm-1", "company-1", request);
+        PaymentMethodResponse result = paymentMethodService.updatePaymentMethod("pm-1", "company-1", request);
 
         assertEquals(response, result);
         verify(paymentMethodValidator).requireExisting(CompanyOid.of("company-1"), "pm-1");
@@ -263,7 +263,7 @@ class PaymentMethodServiceTest {
         request.setCompanyOid("company-2");
         PaymentMethod existing = paymentMethod("pm-1", false);
         PaymentMethod updated = paymentMethod("pm-1", true);
-        PaymentMethodDto response = response();
+        PaymentMethodResponse response = response();
         PaymentMethod otherDefault = paymentMethod("pm-2", true);
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(companyService.resolveRequiredCompanyOid("company-2")).thenReturn(CompanyOid.of("company-2"));
@@ -274,7 +274,7 @@ class PaymentMethodServiceTest {
                 .thenReturn(List.of(updated, otherDefault));
         when(paymentMethodMapper.toResponse(updated)).thenReturn(response);
 
-        PaymentMethodDto result = paymentMethodService.updatePaymentMethod("pm-1", "company-1", request);
+        PaymentMethodResponse result = paymentMethodService.updatePaymentMethod("pm-1", "company-1", request);
 
         assertEquals(response, result);
         org.mockito.ArgumentCaptor<PaymentMethod> captor = org.mockito.ArgumentCaptor.forClass(PaymentMethod.class);
@@ -416,14 +416,14 @@ class PaymentMethodServiceTest {
                 .build();
     }
 
-    private PaymentMethodDto response() {
-        PaymentMethodDto response = new PaymentMethodDto();
+    private PaymentMethodResponse response() {
+        PaymentMethodResponse response = new PaymentMethodResponse();
         response.setId("pm-1");
         response.setName("Cash");
         response.setDescription("Cash payment");
         response.setCompanyOid("company-1");
         response.setByUserOid("user-1");
-        response.setIsDelete(false);
+        response.setIsDeleted(false);
         response.setIsActive(true);
         response.setIsDefault(false);
         return response;

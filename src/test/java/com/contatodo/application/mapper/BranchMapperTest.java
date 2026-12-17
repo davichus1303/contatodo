@@ -2,7 +2,7 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreateBranchRequest;
 import com.contatodo.application.dto.request.UpdateBranchRequest;
-import com.contatodo.application.dto.response.BranchDto;
+import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.domain.entities.Branch;
 import org.junit.jupiter.api.Test;
 
@@ -56,7 +56,7 @@ class BranchMapperTest {
                 .isActive(true)
                 .build();
 
-        BranchDto response = mapper.toResponse(branch);
+        BranchResponse response = mapper.toResponse(branch);
 
         assertEquals("b-1", response.getId());
         assertEquals("Downtown", response.getName());
@@ -66,7 +66,7 @@ class BranchMapperTest {
         assertEquals(createdDate, response.getCreatedDate());
         assertEquals(createdDate, response.getUpdatedDate());
         assertEquals("user-1", response.getByUserOid());
-        assertFalse(response.getIsDelete());
+        assertFalse(response.getIsDeleted());
         assertTrue(response.getIsActive());
     }
 

@@ -4,6 +4,7 @@ import com.contatodo.application.dto.request.CreateDealRequest;
 import com.contatodo.application.dto.request.UpdateDealRequest;
 import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.mapper.DealMapper;
+import com.contatodo.application.validators.DealValidator;
 import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.DealRepository;
@@ -28,6 +29,7 @@ public class DealService {
     private final DealMapper dealMapper;
     private final CompanyService companyService;
     private final CacheManager cacheManager;
+    private final DealValidator dealValidator;
 
     /**
      * Creates a deal service.
@@ -36,17 +38,20 @@ public class DealService {
      * @param dealMapper Deal mapper.
      * @param companyService Company service used to resolve the owning company.
      * @param cacheManager Cache manager used to read and evict deal caches.
+     * @param dealValidator Deal validator.
      */
     public DealService(
             DealRepository dealRepository,
             DealMapper dealMapper,
             CompanyService companyService,
-            CacheManager cacheManager
+            CacheManager cacheManager,
+            DealValidator dealValidator
     ) {
         this.dealRepository = dealRepository;
         this.dealMapper = dealMapper;
         this.companyService = companyService;
         this.cacheManager = cacheManager;
+        this.dealValidator = dealValidator;
     }
 
     /**
@@ -118,7 +123,7 @@ public class DealService {
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getOffersByProduct(String requestedCompanyOid, String productOid) {
-        validateRequiredString(productOid, DealConstants.PRODUCT_OID_REQUIRED);
+        dealValidator.validateRequiredString(productOid, DealConstants.PRODUCT_OID_REQUIRED);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
         Cache cache = cacheManager.getCache(DealConstants.CACHE_DEAL_OFFERS_BY_PRODUCT);
@@ -151,7 +156,7 @@ public class DealService {
      * @return Created deal response.
      */
     public DealResponse createDeal(CreateDealRequest request) {
-        validateCreateRequest(request);
+        dealValidator.validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
         if (existsDealForCompanyAndProductAndQuantity(
@@ -192,11 +197,11 @@ public class DealService {
      * @return Updated deal response.
      */
     public DealResponse updateDeal(String oid, UpdateDealRequest request) {
-        validateRequiredString(oid, DealConstants.OID_REQUIRED);
+        dealValidator.validateRequiredString(oid, DealConstants.OID_REQUIRED);
         if (request == null) {
             request = new UpdateDealRequest();
         }
-        validateUpdateRequest(request);
+        dealValidator.validateUpdateRequest(request);
 
         Deal existingDeal = dealRepository.findById(oid)
                 .orElseThrow(() -> new InvalidRequestException(
@@ -231,7 +236,7 @@ public class DealService {
      * @param oid Deal identifier.
      */
     public void deleteDeal(String oid) {
-        validateRequiredString(oid, DealConstants.OID_REQUIRED);
+        dealValidator.validateRequiredString(oid, DealConstants.OID_REQUIRED);
 
         Deal existingDeal = dealRepository.findById(oid)
                 .orElseThrow(() -> new InvalidRequestException(
@@ -242,75 +247,6 @@ public class DealService {
         Deal deletedDeal = existingDeal.markDeleted(LocalDateTime.now());
         Deal savedDeal = dealRepository.save(deletedDeal);
         evictCaches(CompanyOid.of(savedDeal.getCompanyOid()), savedDeal.getProductOid());
-    }
-
-    /**
-     * Validates the payload required to create a deal.
-     *
-     * @param request Create deal request.
-     * @throws InvalidRequestException when required data is missing or invalid.
-     */
-    private void validateCreateRequest(CreateDealRequest request) {
-        if (request == null) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.COMPANY_OID_REQUIRED,
-                            DealConstants.PRODUCT_OID_REQUIRED,
-                            DealConstants.UNIT_OF_MEASURE_OID_REQUIRED,
-                            DealConstants.PRICE_REQUIRED,
-                            DealConstants.QUANTITY_REQUIRED)
-            );
-        }
-
-        validateRequiredString(request.getCompanyOid(), DealConstants.COMPANY_OID_REQUIRED);
-        validateRequiredString(request.getProductOid(), DealConstants.PRODUCT_OID_REQUIRED);
-        validateRequiredString(request.getUnitOfMeasureOid(), DealConstants.UNIT_OF_MEASURE_OID_REQUIRED);
-
-        if (request.getPrice() == null) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.PRICE_REQUIRED)
-            );
-        }
-        if (request.getQuantity() == null) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.QUANTITY_REQUIRED)
-            );
-        }
-        if (request.getPrice().isNaN() || request.getPrice().isInfinite()) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.PRICE_INVALID)
-            );
-        }
-        if (request.getQuantity().isNaN() || request.getQuantity().isInfinite()) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.QUANTITY_INVALID)
-            );
-        }
-    }
-
-    /**
-     * Validates the numeric fields provided in an update request.
-     *
-     * @param request Update deal request.
-     * @throws InvalidRequestException when a provided numeric value is invalid.
-     */
-    private void validateUpdateRequest(UpdateDealRequest request) {
-        if (request.getPrice() != null && (request.getPrice().isNaN() || request.getPrice().isInfinite())) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.PRICE_INVALID)
-            );
-        }
-        if (request.getQuantity() != null && (request.getQuantity().isNaN() || request.getQuantity().isInfinite())) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.QUANTITY_INVALID)
-            );
-        }
     }
 
     /**
@@ -328,22 +264,6 @@ public class DealService {
         normalized.setPrice(request.getPrice());
         normalized.setQuantity(request.getQuantity());
         return normalized;
-    }
-
-    /**
-     * Validates that a required string value is present.
-     *
-     * @param value Value to validate.
-     * @param errorMessage Validation error message.
-     * @throws InvalidRequestException when the value is null or blank.
-     */
-    private void validateRequiredString(String value, String errorMessage) {
-        if (value == null || value.isBlank()) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(errorMessage)
-            );
-        }
     }
 
     /**

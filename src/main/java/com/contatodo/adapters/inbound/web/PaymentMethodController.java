@@ -2,7 +2,7 @@ package com.contatodo.adapters.inbound.web;
 
 import com.contatodo.application.dto.request.CreatePaymentMethodRequest;
 import com.contatodo.application.dto.request.UpdatePaymentMethodRequest;
-import com.contatodo.application.dto.response.PaymentMethodDto;
+import com.contatodo.application.dto.response.PaymentMethodResponse;
 import com.contatodo.application.services.PaymentMethodService;
 import com.contatodo.shared.constants.PaymentMethodConstants;
 import com.contatodo.shared.constants.ResponseConstants;
@@ -46,9 +46,9 @@ public class PaymentMethodController {
      * @return List of payment methods.
      */
     @GetMapping("/payment-methods")
-    public ResponseEntity<ApiResponse<List<PaymentMethodDto>>> getPaymentMethods(
+    public ResponseEntity<ApiResponse<List<PaymentMethodResponse>>> getPaymentMethods(
             @RequestParam(required = false) String companyOid) {
-        List<PaymentMethodDto> paymentMethods = paymentMethodService.getPaymentMethods(companyOid);
+        List<PaymentMethodResponse> paymentMethods = paymentMethodService.getPaymentMethods(companyOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, paymentMethods);
     }
 
@@ -59,8 +59,8 @@ public class PaymentMethodController {
      * @return Created payment method.
      */
     @PostMapping("/payment-method")
-    public ResponseEntity<ApiResponse<PaymentMethodDto>> createPaymentMethod(@RequestBody CreatePaymentMethodRequest request) {
-        PaymentMethodDto paymentMethod = paymentMethodService.createPaymentMethod(request);
+    public ResponseEntity<ApiResponse<PaymentMethodResponse>> createPaymentMethod(@RequestBody CreatePaymentMethodRequest request) {
+        PaymentMethodResponse paymentMethod = paymentMethodService.createPaymentMethod(request);
         return WebResponses.ok(PaymentMethodConstants.CREATED_SUCCESS, paymentMethod);
     }
 
@@ -73,11 +73,11 @@ public class PaymentMethodController {
      * @return Updated payment method.
      */
     @PutMapping("/payment-method/{paymentMethodOid}")
-    public ResponseEntity<ApiResponse<PaymentMethodDto>> updatePaymentMethod(
+    public ResponseEntity<ApiResponse<PaymentMethodResponse>> updatePaymentMethod(
             @PathVariable String paymentMethodOid,
             @RequestParam(required = false) String companyOid,
             @RequestBody UpdatePaymentMethodRequest request) {
-        PaymentMethodDto paymentMethod = paymentMethodService.updatePaymentMethod(paymentMethodOid, companyOid, request);
+        PaymentMethodResponse paymentMethod = paymentMethodService.updatePaymentMethod(paymentMethodOid, companyOid, request);
         return WebResponses.ok(PaymentMethodConstants.UPDATED_SUCCESS, paymentMethod);
     }
 
