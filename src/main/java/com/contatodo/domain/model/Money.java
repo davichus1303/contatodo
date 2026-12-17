@@ -1,5 +1,7 @@
 package com.contatodo.domain.model;
 
+import com.contatodo.shared.constants.ValidationConstants;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
@@ -33,7 +35,7 @@ public final class Money {
      * @throws NullPointerException if the value is null.
      */
     public static Money of(Double value) {
-        Objects.requireNonNull(value, "Money value must not be null");
+        Objects.requireNonNull(value, ValidationConstants.MONEY_VALUE_NOT_NULL);
         return new Money(BigDecimal.valueOf(value).setScale(SCALE, RoundingMode.HALF_UP));
     }
 
@@ -74,7 +76,7 @@ public final class Money {
      */
     public Money divide(int divisor) {
         if (divisor <= 0) {
-            throw new IllegalArgumentException("Divisor must be positive");
+            throw new IllegalArgumentException(ValidationConstants.MONEY_DIVISOR_POSITIVE);
         }
         return new Money(amount.divide(BigDecimal.valueOf(divisor), SCALE, RoundingMode.HALF_UP));
     }

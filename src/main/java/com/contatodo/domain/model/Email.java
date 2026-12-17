@@ -1,5 +1,7 @@
 package com.contatodo.domain.model;
 
+import com.contatodo.shared.constants.ValidationConstants;
+
 import java.util.regex.Pattern;
 
 /**
@@ -32,11 +34,11 @@ public final class Email {
      */
     public static Email of(String value) {
         if (value == null || value.trim().isEmpty()) {
-            throw new IllegalArgumentException("Email must not be blank");
+            throw new IllegalArgumentException(ValidationConstants.EMAIL_NOT_BLANK);
         }
         String normalized = value.trim();
         if (!EMAIL_PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("Email has an invalid format");
+            throw new IllegalArgumentException(ValidationConstants.EMAIL_INVALID_FORMAT);
         }
         return new Email(normalized);
     }

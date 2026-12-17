@@ -15,6 +15,7 @@ public final class ProductTransferConstants {
     public static final String TRANSFER_ALREADY_DELETED = "Product transfer is already deleted.";
     public static final String TRANSFER_REQUIRED = "Product transfer data is required.";
     public static final String TRANSFER_PRODUCTS_REQUIRED = "At least one product is required.";
+    public static final String TRANSFER_PRODUCTS_NOT_NULL = "Product transfer products must not be null";
     public static final String TRANSFER_USER_REQUIRED = "User is required.";
     public static final String TRANSFER_PRODUCT_OID_REQUIRED = "Product identifier is required.";
     public static final String TRANSFER_QUANTITY_REQUIRED = "Quantity is required.";

@@ -7,6 +7,7 @@ import com.contatodo.application.mapper.RoleMapper;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.RoleRepository;
+import com.contatodo.shared.constants.RoleConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
@@ -90,13 +91,13 @@ public class RoleService {
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
         Optional<Role> roleOptional = roleRepository.findByIdAndCompanyOrGlobal(id, companyOid);
         if (roleOptional.isEmpty()) {
-            throw new InvalidRequestException("Role not found", List.of("Role not found"));
+            throw new InvalidRequestException(RoleConstants.ROLE_NOT_FOUND, List.of(RoleConstants.ROLE_NOT_FOUND));
         }
 
         Role role = roleOptional.get();
 
         if (role.getIsDeleted()) {
-            throw new InvalidRequestException("Cannot update a deleted role", List.of("Cannot update a deleted role"));
+            throw new InvalidRequestException(RoleConstants.ROLE_UPDATE_DELETED_ERROR, List.of(RoleConstants.ROLE_UPDATE_DELETED_ERROR));
         }
 
         roleRepository.save(
@@ -115,7 +116,7 @@ public class RoleService {
         Role role = findDeletableRole(id, requestedCompanyOid);
 
         if (role.getIsDeleted()) {
-            throw new InvalidRequestException("Role already deleted", List.of("Role already deleted"));
+            throw new InvalidRequestException(RoleConstants.ROLE_ALREADY_DELETED_ERROR, List.of(RoleConstants.ROLE_ALREADY_DELETED_ERROR));
         }
 
         roleRepository.save(role.markDeleted());
@@ -131,12 +132,12 @@ public class RoleService {
     private Role findDeletableRole(String id, String requestedCompanyOid) {
         if (companyContextProvider.isRoot()) {
             return roleRepository.findById(id)
-                    .orElseThrow(() -> new InvalidRequestException("Role not found", List.of("Role not found")));
+                    .orElseThrow(() -> new InvalidRequestException(RoleConstants.ROLE_NOT_FOUND, List.of(RoleConstants.ROLE_NOT_FOUND)));
         }
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         return roleRepository.findByIdAndCompanyOrGlobal(id, companyOid)
                 .filter(role -> role.getCompanyOid() != null && role.getCompanyOid().equals(companyOid))
-                .orElseThrow(() -> new InvalidRequestException("Role not found", List.of("Role not found")));
+                .orElseThrow(() -> new InvalidRequestException(RoleConstants.ROLE_NOT_FOUND, List.of(RoleConstants.ROLE_NOT_FOUND)));
     }
 
 }
