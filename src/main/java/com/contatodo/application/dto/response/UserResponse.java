@@ -14,7 +14,7 @@ public class UserResponse {
     private String phoneNumber;
     private RoleResponse role;
     private CompanyResponse company;
-    private BranchResponse branch;
+    private BranchReferenceResponse branch;
     private String companyOid;
     private String branchOid;
     private String byUserOid;
@@ -80,11 +80,11 @@ public class UserResponse {
         this.company = company;
     }
 
-    public BranchResponse getBranch() {
+    public BranchReferenceResponse getBranch() {
         return branch;
     }
 
-    public void setBranch(BranchResponse branch) {
+    public void setBranch(BranchReferenceResponse branch) {
         this.branch = branch;
     }
 

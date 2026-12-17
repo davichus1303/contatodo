@@ -45,7 +45,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -315,18 +314,18 @@ public class SaleService {
             String direction,
             int size
     ) {
-        String normalizedDirection = normalizeDirection(direction);
+        String normalizedDirection = CursorCodec.normalizeDirection(direction);
         validateHistoryPageParams(size, sortBy, sortDirection, normalizedDirection);
         String normalizedSortBy = normalizeHistorySortBy(sortBy);
         boolean ascending = SaleConstants.SALES_HISTORY_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection);
         boolean forward = CursorConstants.DIRECTION_NEXT.equals(normalizedDirection);
-        CursorCodec.Parts cursorParts = decodeCursor(cursor);
+        CursorCodec.Parts cursorParts = CursorCodec.decodeRequired(cursor);
         boolean totalSort = SaleConstants.SALES_HISTORY_SORT_TOTAL.equals(normalizedSortBy);
         Double cursorTotal = cursorParts != null && totalSort
-                ? parseCursorTotal(cursorParts.value())
+                ? CursorCodec.parseDouble(cursorParts.value())
                 : null;
         LocalDateTime cursorDate = cursorParts != null && !totalSort
-                ? parseCursorDate(cursorParts.value())
+                ? CursorCodec.parseDate(cursorParts.value())
                 : null;
         String cursorId = cursorParts != null ? cursorParts.id() : null;
 
@@ -394,68 +393,6 @@ public class SaleService {
         return CursorCodec.encode(value, sale.getId());
     }
 
-    /**
-     * Normalizes the navigation direction, defaulting to forward.
-     *
-     * @param direction Requested direction, may be null or blank.
-     * @return Canonical lowercase direction.
-     */
-    private String normalizeDirection(String direction) {
-        return direction == null || direction.isBlank()
-                ? CursorConstants.DIRECTION_NEXT
-                : direction.toLowerCase();
-    }
-
-    /**
-     * Decodes an opaque cursor.
-     *
-     * @param cursor Cursor supplied by the caller, may be null or blank.
-     * @return Decoded parts, or null for the first page.
-     * @throws InvalidRequestException when the cursor is present but malformed.
-     */
-    private CursorCodec.Parts decodeCursor(String cursor) {
-        if (cursor == null || cursor.isBlank()) {
-            return null;
-        }
-        return CursorCodec.decode(cursor).orElseThrow(this::invalidCursor);
-    }
-
-    /**
-     * Parses the total carried by a sales cursor.
-     *
-     * @param value Raw cursor value.
-     * @return Parsed total.
-     * @throws InvalidRequestException when the value is not a number.
-     */
-    private Double parseCursorTotal(String value) {
-        try {
-            return Double.parseDouble(value);
-        } catch (NumberFormatException exception) {
-            throw invalidCursor();
-        }
-    }
-
-    /**
-     * Parses the date carried by a sales cursor.
-     *
-     * @param value Raw cursor value.
-     * @return Parsed date.
-     * @throws InvalidRequestException when the value is not a valid timestamp.
-     */
-    private LocalDateTime parseCursorDate(String value) {
-        try {
-            return LocalDateTime.parse(value);
-        } catch (DateTimeParseException exception) {
-            throw invalidCursor();
-        }
-    }
-
-    private InvalidRequestException invalidCursor() {
-        return new InvalidRequestException(
-                ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                List.of(CursorConstants.CURSOR_INVALID)
-        );
-    }
 
     /**
      * Validates the pagination and sorting parameters of the sales history page.

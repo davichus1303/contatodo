@@ -4,7 +4,7 @@ import com.contatodo.application.dto.request.ChangePasswordRequest;
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.LoginRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchReferenceResponse;
 import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.dto.response.LoginResponse;
 import com.contatodo.application.dto.response.RolePermissionResponse;
@@ -263,7 +263,7 @@ public class UserService {
         List<User> users = userRepository.findAllActive(companyOid);
         Map<String, RoleResponse> roles = resolveRoles(users);
         Map<String, CompanyResponse> companies = resolveCompanies(users);
-        Map<String, BranchResponse> branches = resolveBranches(users);
+        Map<String, BranchReferenceResponse> branches = resolveBranches(users);
         return userMapper.toResponseList(users, roles, companies, branches);
     }
 
@@ -283,7 +283,7 @@ public class UserService {
         List<User> users = userRepository.findAllActiveInSessionScope();
         Map<String, RoleResponse> roles = resolveRoles(users);
         Map<String, CompanyResponse> companies = resolveCompanies(users);
-        Map<String, BranchResponse> branches = resolveBranches(users);
+        Map<String, BranchReferenceResponse> branches = resolveBranches(users);
         return userMapper.toResponseList(users, roles, companies, branches);
     }
 
@@ -386,8 +386,8 @@ public class UserService {
      * @param users Users whose branches must be resolved.
      * @return Map of branch identifiers to resolved branch references.
      */
-    private Map<String, BranchResponse> resolveBranches(List<User> users) {
-        Map<String, BranchResponse> branches = new HashMap<>();
+    private Map<String, BranchReferenceResponse> resolveBranches(List<User> users) {
+        Map<String, BranchReferenceResponse> branches = new HashMap<>();
         for (User user : users) {
             String branchOid = user.getBranchOid();
             if (branchOid == null || branches.containsKey(branchOid)) {
@@ -409,7 +409,7 @@ public class UserService {
      * @param user User whose branch must be resolved.
      * @return Branch reference, or null when the user has no branch or it cannot be resolved.
      */
-    private BranchResponse resolveBranchReference(User user) {
+    private BranchReferenceResponse resolveBranchReference(User user) {
         if (user.getBranchOid() == null) {
             return null;
         }
@@ -431,7 +431,7 @@ public class UserService {
      * @param branch Branch carried by the request, possibly null.
      * @throws ResourceNotFoundException when the branch does not exist or is deleted.
      */
-    private void validateBranch(BranchResponse branch) {
+    private void validateBranch(BranchReferenceResponse branch) {
         if (branch == null || branch.getOid() == null || branch.getOid().isBlank()) {
             return;
         }

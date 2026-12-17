@@ -2,7 +2,7 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchReferenceResponse;
 import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.application.dto.response.UserResponse;
@@ -99,7 +99,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
      * @param branch Branch carried by the request, possibly null.
      * @return Branch identifier, or null when absent or blank.
      */
-    private String resolveBranchOid(BranchResponse branch) {
+    private String resolveBranchOid(BranchReferenceResponse branch) {
         if (branch != null && branch.getOid() != null && !branch.getOid().isBlank()) {
             return branch.getOid();
         }
@@ -115,7 +115,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
      * @param branch Resolved branch, or null when the user has no branch or it could not be resolved.
      * @return User response.
      */
-    public UserResponse toResponse(User user, RoleResponse role, CompanyResponse company, BranchResponse branch) {
+    public UserResponse toResponse(User user, RoleResponse role, CompanyResponse company, BranchReferenceResponse branch) {
         UserResponse response = new UserResponse();
         response.setId(user.getId());
         response.setUserName(user.getUserName());
@@ -195,7 +195,7 @@ public class UserMapper implements ResponseMapper<User, UserResponse> {
      * @param branches Map of branch identifiers to resolved branch references.
      * @return User responses.
      */
-    public List<UserResponse> toResponseList(List<User> users, Map<String, RoleResponse> roles, Map<String, CompanyResponse> companies, Map<String, BranchResponse> branches) {
+    public List<UserResponse> toResponseList(List<User> users, Map<String, RoleResponse> roles, Map<String, CompanyResponse> companies, Map<String, BranchReferenceResponse> branches) {
         return users.stream()
                 .map(user -> toResponse(
                         user,

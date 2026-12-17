@@ -1,6 +1,6 @@
 package com.contatodo.adapters.inbound.web;
 
-import com.contatodo.application.dto.response.PaymentMethodDto;
+import com.contatodo.application.dto.response.PaymentMethodResponse;
 import com.contatodo.application.services.PaymentMethodService;
 import com.contatodo.infrastructure.security.JwtService;
 import org.junit.jupiter.api.Test;
@@ -53,7 +53,7 @@ class PaymentMethodControllerTest {
                 .andExpect(jsonPath("$.data[0].description").value("Cash payment"))
                 .andExpect(jsonPath("$.data[0].companyOid").value("c1"))
                 .andExpect(jsonPath("$.data[0].byUserOid").value("u1"))
-                .andExpect(jsonPath("$.data[0].isDelete").value(false))
+                .andExpect(jsonPath("$.data[0].isDeleted").value(false))
                 .andExpect(jsonPath("$.data[0].isActive").value(true))
                 .andExpect(jsonPath("$.data[0].isDefault").value(true));
     }
@@ -102,9 +102,9 @@ class PaymentMethodControllerTest {
                 .andExpect(jsonPath("$.data").isEmpty());
     }
 
-    private PaymentMethodDto paymentMethodResponse() {
+    private PaymentMethodResponse paymentMethodResponse() {
         LocalDateTime createdDate = LocalDateTime.of(2024, 1, 1, 10, 0);
-        PaymentMethodDto response = new PaymentMethodDto();
+        PaymentMethodResponse response = new PaymentMethodResponse();
         response.setId("pm1");
         response.setName("Cash");
         response.setDescription("Cash payment");
@@ -112,7 +112,7 @@ class PaymentMethodControllerTest {
         response.setCreatedDate(createdDate);
         response.setUpdatedDate(createdDate);
         response.setByUserOid("u1");
-        response.setIsDelete(false);
+        response.setIsDeleted(false);
         response.setIsActive(true);
         response.setIsDefault(true);
         return response;

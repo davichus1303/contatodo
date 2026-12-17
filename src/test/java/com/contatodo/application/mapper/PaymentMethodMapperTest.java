@@ -2,7 +2,7 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreatePaymentMethodRequest;
 import com.contatodo.application.dto.request.UpdatePaymentMethodRequest;
-import com.contatodo.application.dto.response.PaymentMethodDto;
+import com.contatodo.application.dto.response.PaymentMethodResponse;
 import com.contatodo.domain.entities.PaymentMethod;
 import org.junit.jupiter.api.Test;
 
@@ -66,7 +66,7 @@ class PaymentMethodMapperTest {
                 .isDefault(false)
                 .build();
 
-        PaymentMethodDto response = mapper.toResponse(paymentMethod);
+        PaymentMethodResponse response = mapper.toResponse(paymentMethod);
 
         assertEquals("pm-1", response.getId());
         assertEquals("Cash", response.getName());
@@ -75,7 +75,7 @@ class PaymentMethodMapperTest {
         assertEquals(createdDate, response.getCreatedDate());
         assertEquals(createdDate, response.getUpdatedDate());
         assertEquals("user-1", response.getByUserOid());
-        assertFalse(response.getIsDelete());
+        assertFalse(response.getIsDeleted());
         assertTrue(response.getIsActive());
         assertFalse(response.getIsDefault());
     }

@@ -2,7 +2,7 @@ package com.contatodo.application.services;
 
 import com.contatodo.application.dto.request.CreatePaymentMethodRequest;
 import com.contatodo.application.dto.request.UpdatePaymentMethodRequest;
-import com.contatodo.application.dto.response.PaymentMethodDto;
+import com.contatodo.application.dto.response.PaymentMethodResponse;
 import com.contatodo.application.mapper.PaymentMethodMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.validators.PaymentMethodValidator;
@@ -59,7 +59,7 @@ public class PaymentMethodService {
      * @param requestedCompanyOid Company identifier supplied in the request.
      * @return List of payment method responses.
      */
-    public List<PaymentMethodDto> getPaymentMethods(String requestedCompanyOid) {
+    public List<PaymentMethodResponse> getPaymentMethods(String requestedCompanyOid) {
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<PaymentMethod> paymentMethods = paymentMethodRepository.findAllNotDeletedByCompany(companyOid);
         return paymentMethodMapper.toResponseList(paymentMethods);
@@ -76,7 +76,7 @@ public class PaymentMethodService {
      * @return Created payment method response.
      * @throws InvalidRequestException when the name already exists or the payment method cannot be saved.
      */
-    public PaymentMethodDto createPaymentMethod(CreatePaymentMethodRequest request) {
+    public PaymentMethodResponse createPaymentMethod(CreatePaymentMethodRequest request) {
         paymentMethodValidator.validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
@@ -112,7 +112,7 @@ public class PaymentMethodService {
      * @return Updated payment method response.
      * @throws InvalidRequestException when the payment method does not exist or cannot be saved.
      */
-    public PaymentMethodDto updatePaymentMethod(String paymentMethodOid, String requestedCompanyOid, UpdatePaymentMethodRequest request) {
+    public PaymentMethodResponse updatePaymentMethod(String paymentMethodOid, String requestedCompanyOid, UpdatePaymentMethodRequest request) {
         paymentMethodValidator.validateUpdateRequest(request);
 
         CompanyOid sourceCompanyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);

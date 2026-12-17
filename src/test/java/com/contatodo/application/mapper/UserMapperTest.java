@@ -2,7 +2,7 @@ package com.contatodo.application.mapper;
 
 import com.contatodo.application.dto.request.CreateUserRequest;
 import com.contatodo.application.dto.request.UpdateUserRequest;
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchReferenceResponse;
 import com.contatodo.application.dto.response.UserResponse;
 import com.contatodo.domain.entities.User;
 import org.junit.jupiter.api.Test;
@@ -68,7 +68,7 @@ class UserMapperTest {
         request.setUserName("david");
         request.setEmail("david@example.com");
         request.setName("David");
-        BranchResponse branch = new BranchResponse();
+        BranchReferenceResponse branch = new BranchReferenceResponse();
         branch.setOid("branch-1");
         request.setBranch(branch);
 
@@ -158,7 +158,7 @@ class UserMapperTest {
     @Test
     void applyUpdateSetsTheBranchOidWhenTheRequestCarriesABranch() {
         UpdateUserRequest request = new UpdateUserRequest();
-        BranchResponse branch = new BranchResponse();
+        BranchReferenceResponse branch = new BranchReferenceResponse();
         branch.setOid("branch-1");
         request.setBranch(branch);
 
@@ -196,7 +196,7 @@ class UserMapperTest {
                 .createdDate(LocalDateTime.of(2026, 1, 1, 0, 0))
                 .build();
         UpdateUserRequest request = new UpdateUserRequest();
-        BranchResponse branch = new BranchResponse();
+        BranchReferenceResponse branch = new BranchReferenceResponse();
         branch.setOid("  ");
         request.setBranch(branch);
 
@@ -207,7 +207,7 @@ class UserMapperTest {
 
     @Test
     void toResponseCopiesTheBranchReferenceAndOid() {
-        BranchResponse branch = new BranchResponse();
+        BranchReferenceResponse branch = new BranchReferenceResponse();
         branch.setOid("branch-1");
         branch.setName("Main");
         User user = User.builder()

@@ -1,6 +1,6 @@
 package com.contatodo.application.dto.request;
 
-import com.contatodo.application.dto.response.BranchResponse;
+import com.contatodo.application.dto.response.BranchReferenceResponse;
 
 /**
  * Request DTO for updating a user.
@@ -15,7 +15,7 @@ public class UpdateUserRequest {
     private String roleId;
     private Boolean isActive;
     private String companyOid;
-    private BranchResponse branch;
+    private BranchReferenceResponse branch;
 
     public String getUserName() {
         return userName;
@@ -81,11 +81,11 @@ public class UpdateUserRequest {
         this.companyOid = companyOid;
     }
 
-    public BranchResponse getBranch() {
+    public BranchReferenceResponse getBranch() {
         return branch;
     }
 
-    public void setBranch(BranchResponse branch) {
+    public void setBranch(BranchReferenceResponse branch) {
         this.branch = branch;
     }
 }
