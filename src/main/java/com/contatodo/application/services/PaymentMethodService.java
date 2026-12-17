@@ -12,6 +12,7 @@ import com.contatodo.domain.repositories.PaymentMethodRepository;
 import com.contatodo.shared.constants.PaymentMethodConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
+import com.contatodo.shared.utils.PersistenceErrorTranslator;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -91,7 +92,8 @@ public class PaymentMethodService {
                 companyOid.value(),
                 authenticatedUserProvider.getCurrentUserOid()
         );
-        PaymentMethod savedPaymentMethod = savePaymentMethod(paymentMethod, PaymentMethodConstants.CREATE_ERROR);
+        PaymentMethod savedPaymentMethod = PersistenceErrorTranslator.translate(
+                () -> paymentMethodRepository.save(paymentMethod), PaymentMethodConstants.CREATE_ERROR);
         enforceSingleDefault(companyOid, savedPaymentMethod, PaymentMethodConstants.CREATE_ERROR);
         return paymentMethodMapper.toResponse(savedPaymentMethod);
     }
@@ -114,10 +116,11 @@ public class PaymentMethodService {
         paymentMethodValidator.validateUpdateRequest(request);
 
         CompanyOid sourceCompanyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
-        CompanyOid targetCompanyOid = resolveTargetCompanyOid(sourceCompanyOid, request.getCompanyOid());
+        CompanyOid targetCompanyOid = companyService.resolveTargetCompanyOid(sourceCompanyOid, request.getCompanyOid());
         PaymentMethod existingPaymentMethod = paymentMethodValidator.requireExisting(sourceCompanyOid, paymentMethodOid);
         PaymentMethod updatedPaymentMethod = paymentMethodMapper.applyUpdate(existingPaymentMethod, request, targetCompanyOid.value());
-        PaymentMethod savedPaymentMethod = savePaymentMethod(updatedPaymentMethod, PaymentMethodConstants.UPDATE_ERROR);
+        PaymentMethod savedPaymentMethod = PersistenceErrorTranslator.translate(
+                () -> paymentMethodRepository.save(updatedPaymentMethod), PaymentMethodConstants.UPDATE_ERROR);
         enforceSingleDefault(targetCompanyOid, savedPaymentMethod, PaymentMethodConstants.UPDATE_ERROR);
         return paymentMethodMapper.toResponse(savedPaymentMethod);
     }
@@ -136,25 +139,9 @@ public class PaymentMethodService {
     public void deletePaymentMethod(String paymentMethodOid, String requestedCompanyOid) {
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         PaymentMethod existingPaymentMethod = paymentMethodValidator.requireExisting(companyOid, paymentMethodOid);
-        savePaymentMethod(existingPaymentMethod.markDeleted(), PaymentMethodConstants.DELETE_ERROR);
-    }
-
-    /**
-     * Resolves the company to persist on an update.
-     *
-     * <p>The session company always wins. Only a session without a company can
-     * target the company supplied in the request body, falling back to the
-     * source company resolved from the request parameter.</p>
-     *
-     * @param sourceCompanyOid Company resolved from the request parameter.
-     * @param bodyCompanyOid Optional company identifier supplied in the body.
-     * @return Company to persist.
-     */
-    private CompanyOid resolveTargetCompanyOid(CompanyOid sourceCompanyOid, String bodyCompanyOid) {
-        if (bodyCompanyOid == null || bodyCompanyOid.isBlank()) {
-            return sourceCompanyOid;
-        }
-        return companyService.resolveRequiredCompanyOid(bodyCompanyOid);
+        PersistenceErrorTranslator.translate(
+                () -> paymentMethodRepository.save(existingPaymentMethod.markDeleted()),
+                PaymentMethodConstants.DELETE_ERROR);
     }
 
     /**
@@ -178,28 +165,9 @@ public class PaymentMethodService {
                 continue;
             }
             if (Boolean.TRUE.equals(method.getIsDefault())) {
-                savePaymentMethod(method.clearDefault(), errorMessage);
+                PersistenceErrorTranslator.translate(
+                        () -> paymentMethodRepository.save(method.clearDefault()), errorMessage);
             }
-        }
-    }
-
-    /**
-     * Saves a payment method translating persistence failures into a formatted request
-     * error handled by the global exception handler.
-     *
-     * @param paymentMethod Payment method to save.
-     * @param errorMessage Message used when the save fails.
-     * @return Saved payment method.
-     * @throws InvalidRequestException when the save fails.
-     */
-    private PaymentMethod savePaymentMethod(PaymentMethod paymentMethod, String errorMessage) {
-        try {
-            return paymentMethodRepository.save(paymentMethod);
-        } catch (RuntimeException exception) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(errorMessage)
-            );
         }
     }
 }

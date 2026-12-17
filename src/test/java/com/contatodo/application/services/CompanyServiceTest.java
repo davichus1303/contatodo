@@ -437,6 +437,25 @@ class CompanyServiceTest {
     }
 
     @Test
+    void resolveTargetCompanyOidKeepsTheSourceCompanyWhenTheBodyHasNone() {
+        CompanyOid source = CompanyOid.of("company-1");
+
+        assertEquals(source, companyService.resolveTargetCompanyOid(source, null));
+        assertEquals(source, companyService.resolveTargetCompanyOid(source, "   "));
+        verify(companyRepository, never()).findById(any());
+    }
+
+    @Test
+    void resolveTargetCompanyOidResolvesTheBodyCompanyWhenPresent() {
+        when(companyContextProvider.currentCompanyOid()).thenReturn(Optional.empty());
+        when(companyRepository.findById("company-2")).thenReturn(Optional.of(usableCompany("company-2")));
+
+        CompanyOid resolved = companyService.resolveTargetCompanyOid(CompanyOid.of("company-1"), "company-2");
+
+        assertEquals(CompanyOid.of("company-2"), resolved);
+    }
+
+    @Test
     void resolveCompanyOidRejectsAnUnusableRequestedCompanyWhenTheTokenHasNone() {
         when(companyContextProvider.currentCompanyOid()).thenReturn(Optional.empty());
         when(companyRepository.findById("inactive-company")).thenReturn(

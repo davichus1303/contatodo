@@ -106,9 +106,7 @@ public class CompanyService {
     public CompanyResponse updateCompany(String id, UpdateCompanyRequest request) {
         companyValidator.validateUpdateRequest(request);
 
-        Company company = companyRepository.findById(id)
-                .filter(existingCompany -> !Boolean.TRUE.equals(existingCompany.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException(CompanyConstants.COMPANY_NOT_FOUND));
+        Company company = requireExistingCompany(id);
 
         Company updatedCompany = companyRepository.save(
                 companyMapper.applyUpdate(company, request, authenticatedUserProvider.getCurrentUserOid())
@@ -125,9 +123,7 @@ public class CompanyService {
      * @param id Company identifier.
      */
     public void deleteCompany(String id) {
-        Company company = companyRepository.findById(id)
-                .filter(existingCompany -> !Boolean.TRUE.equals(existingCompany.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException(CompanyConstants.COMPANY_NOT_FOUND));
+        Company company = requireExistingCompany(id);
 
         companyRepository.save(company.markDeleted());
     }
@@ -228,6 +224,37 @@ public class CompanyService {
             return sessionCompany.get();
         }
         throw new ResourceNotFoundException(AuthConstants.COMPANY_CONTEXT_REQUIRED);
+    }
+
+    /**
+     * Resolves the company to persist on an update.
+     *
+     * <p>The session company always wins. Only a session without a company can
+     * target the company supplied in the request body, falling back to the
+     * source company resolved from the request parameter.</p>
+     *
+     * @param sourceCompanyOid Company resolved from the request parameter.
+     * @param bodyCompanyOid Optional company identifier supplied in the body.
+     * @return Company to persist.
+     */
+    public CompanyOid resolveTargetCompanyOid(CompanyOid sourceCompanyOid, String bodyCompanyOid) {
+        if (bodyCompanyOid == null || bodyCompanyOid.isBlank()) {
+            return sourceCompanyOid;
+        }
+        return resolveRequiredCompanyOid(bodyCompanyOid);
+    }
+
+    /**
+     * Loads a non-deleted company by identifier.
+     *
+     * @param id Company identifier.
+     * @return Persisted company.
+     * @throws ResourceNotFoundException when the company does not exist or is deleted.
+     */
+    private Company requireExistingCompany(String id) {
+        return companyRepository.findById(id)
+                .filter(existingCompany -> !Boolean.TRUE.equals(existingCompany.getIsDeleted()))
+                .orElseThrow(() -> new ResourceNotFoundException(CompanyConstants.COMPANY_NOT_FOUND));
     }
 
     /**

@@ -27,6 +27,7 @@ import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.UnitOfMeasureConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
+import com.contatodo.shared.utils.PersistenceErrorTranslator;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -120,7 +121,8 @@ public class ProductTransferService {
         productService.transferBranchStock(companyOid, prepared.stockTransfers());
 
         ProductTransfer transfer = ProductTransfer.register(prepared.items(), userOid, companyOid);
-        ProductTransfer savedTransfer = saveTransfer(transfer, ProductTransferConstants.TRANSFER_CREATE_ERROR);
+        ProductTransfer savedTransfer = PersistenceErrorTranslator.translate(
+                () -> productTransferRepository.save(transfer), ProductTransferConstants.TRANSFER_CREATE_ERROR);
         return productTransferMapper.toResponse(savedTransfer);
     }
 
@@ -230,8 +232,8 @@ public class ProductTransferService {
             productService.transferBranchStock(companyOid, applies);
         }
 
-        ProductTransfer savedTransfer = saveTransfer(
-                existing.withProducts(prepared.items()),
+        ProductTransfer savedTransfer = PersistenceErrorTranslator.translate(
+                () -> productTransferRepository.save(existing.withProducts(prepared.items())),
                 ProductTransferConstants.TRANSFER_UPDATE_ERROR
         );
         return productTransferMapper.toResponse(savedTransfer);
@@ -258,7 +260,9 @@ public class ProductTransferService {
         if (!reverts.isEmpty()) {
             productService.revertBranchStock(companyOid, reverts);
         }
-        saveTransfer(existing.markDeleted(), ProductTransferConstants.TRANSFER_DELETE_ERROR);
+        PersistenceErrorTranslator.translate(
+                () -> productTransferRepository.save(existing.markDeleted()),
+                ProductTransferConstants.TRANSFER_DELETE_ERROR);
     }
 
     /**
@@ -469,26 +473,6 @@ public class ProductTransferService {
                 item.getDestinationBranchOid(),
                 String.valueOf(item.getUnitOfMeasureOid()),
                 String.valueOf(item.getQuantity()));
-    }
-
-    /**
-     * Saves a transfer translating persistence failures into a formatted request
-     * error handled by the global exception handler.
-     *
-     * @param productTransfer Transfer to save.
-     * @param errorMessage Message used when the save fails.
-     * @return Saved transfer.
-     * @throws InvalidRequestException when the save fails.
-     */
-    private ProductTransfer saveTransfer(ProductTransfer productTransfer, String errorMessage) {
-        try {
-            return productTransferRepository.save(productTransfer);
-        } catch (RuntimeException exception) {
-            throw new InvalidRequestException(
-                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(errorMessage)
-            );
-        }
     }
 
     /**

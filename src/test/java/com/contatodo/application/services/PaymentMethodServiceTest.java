@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -66,6 +67,14 @@ class PaymentMethodServiceTest {
                 companyService,
                 authenticatedUserProvider
         );
+        lenient().when(companyService.resolveTargetCompanyOid(any(), any())).thenAnswer(invocation -> {
+            CompanyOid sourceCompanyOid = invocation.getArgument(0);
+            String bodyCompanyOid = invocation.getArgument(1);
+            if (bodyCompanyOid == null || bodyCompanyOid.isBlank()) {
+                return sourceCompanyOid;
+            }
+            return companyService.resolveRequiredCompanyOid(bodyCompanyOid);
+        });
     }
 
     @Test
