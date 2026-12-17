@@ -350,44 +350,7 @@ public final class Product {
             Integer quantity,
             String destinationBranchName
     ) {
-        if (branches.isEmpty()) {
-            throw new InvalidEntityStateException(SaleConstants.PRODUCT_WITHOUT_BRANCHES);
-        }
-        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 1);
-        boolean originFound = false;
-        boolean destinationFound = false;
-        for (ProductBranch branch : branches) {
-            if (branch.branchOid().equals(originBranchOid)) {
-                originFound = true;
-                if (branch.quantity() < quantity) {
-                    throw new InsufficientStockException(SaleConstants.INSUFFICIENT_BRANCH_STOCK);
-                }
-                updatedBranches.add(new ProductBranch(
-                        branch.branchOid(),
-                        branch.branchName(),
-                        branch.quantity() - quantity
-                ));
-            } else if (branch.branchOid().equals(destinationBranchOid)) {
-                destinationFound = true;
-                updatedBranches.add(new ProductBranch(
-                        branch.branchOid(),
-                        branch.branchName(),
-                        branch.quantity() + quantity
-                ));
-            } else {
-                updatedBranches.add(branch);
-            }
-        }
-        if (!originFound) {
-            throw new InvalidEntityStateException(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED);
-        }
-        if (!destinationFound) {
-            updatedBranches.add(new ProductBranch(destinationBranchOid, destinationBranchName, quantity));
-        }
-        Builder builder = copyBase();
-        builder.branches = List.copyOf(updatedBranches);
-        builder.updatedDate = LocalDateTime.now();
-        return new Product(builder);
+        return moveBranchQuantity(originBranchOid, destinationBranchOid, quantity, destinationBranchName, true);
     }
 
     /**
@@ -411,36 +374,90 @@ public final class Product {
             Integer quantity,
             String originBranchName
     ) {
+        return moveBranchQuantity(destinationBranchOid, originBranchOid, quantity, originBranchName, false);
+    }
+
+    /**
+     * Moves stock between two branches without changing the aggregate stock.
+     *
+     * <p>In strict mode the source branch must be assigned and hold at least
+     * the requested quantity, mirroring a forward transfer. In lenient mode
+     * the debit is clamped at zero and a missing source branch is ignored, so
+     * historical movements can be reverted even after the catalog changed;
+     * the credited branch is appended when absent in both modes.</p>
+     *
+     * @param sourceBranchOid Branch to debit.
+     * @param targetBranchOid Branch to credit.
+     * @param quantity Quantity to move, in base units.
+     * @param targetBranchName Display name used when the target assignment is created.
+     * @param strict Whether the source must exist with sufficient stock.
+     * @return New product instance with the updated branch quantities and timestamp.
+     * @throws InsufficientStockException if strict and the source quantity is lower than requested.
+     * @throws InvalidEntityStateException if strict and the product has no branches or is not assigned to the source branch.
+     */
+    private Product moveBranchQuantity(
+            String sourceBranchOid,
+            String targetBranchOid,
+            Integer quantity,
+            String targetBranchName,
+            boolean strict
+    ) {
         if (branches.isEmpty()) {
+            if (strict) {
+                throw new InvalidEntityStateException(SaleConstants.PRODUCT_WITHOUT_BRANCHES);
+            }
             return this;
         }
-        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 2);
-        boolean originFound = false;
+        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 1);
+        boolean sourceFound = false;
+        boolean targetFound = false;
         for (ProductBranch branch : branches) {
-            if (branch.branchOid().equals(originBranchOid)) {
-                originFound = true;
+            if (branch.branchOid().equals(sourceBranchOid)) {
+                sourceFound = true;
+                int remaining = strict
+                        ? requireSufficientBranchStock(branch, quantity)
+                        : Math.max(0, branch.quantity() - quantity);
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        remaining
+                ));
+            } else if (branch.branchOid().equals(targetBranchOid)) {
+                targetFound = true;
                 updatedBranches.add(new ProductBranch(
                         branch.branchOid(),
                         branch.branchName(),
                         branch.quantity() + quantity
                 ));
-            } else if (branch.branchOid().equals(destinationBranchOid)) {
-                updatedBranches.add(new ProductBranch(
-                        branch.branchOid(),
-                        branch.branchName(),
-                        Math.max(0, branch.quantity() - quantity)
-                ));
             } else {
                 updatedBranches.add(branch);
             }
         }
-        if (!originFound) {
-            updatedBranches.add(new ProductBranch(originBranchOid, originBranchName, quantity));
+        if (strict && !sourceFound) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED);
+        }
+        if (!targetFound) {
+            updatedBranches.add(new ProductBranch(targetBranchOid, targetBranchName, quantity));
         }
         Builder builder = copyBase();
         builder.branches = List.copyOf(updatedBranches);
         builder.updatedDate = LocalDateTime.now();
         return new Product(builder);
+    }
+
+    /**
+     * Validates that a branch holds enough stock and returns the remaining quantity.
+     *
+     * @param branch Branch assignment to debit.
+     * @param quantity Quantity to subtract.
+     * @return Remaining branch quantity.
+     * @throws InsufficientStockException if the branch quantity is lower than requested.
+     */
+    private int requireSufficientBranchStock(ProductBranch branch, Integer quantity) {
+        if (branch.quantity() < quantity) {
+            throw new InsufficientStockException(SaleConstants.INSUFFICIENT_BRANCH_STOCK);
+        }
+        return branch.quantity() - quantity;
     }
 
     /**

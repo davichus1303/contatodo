@@ -249,14 +249,7 @@ public class ProductTransferService {
         ProductTransfer existing = requireTransfer(companyOid, productTransferOid);
 
         List<BranchStockTransfer> reverts = existing.getProducts().stream()
-                .map(item -> new BranchStockTransfer(
-                        item.getProductOid(),
-                        item.getOriginBranchOid(),
-                        item.getDestinationBranchOid(),
-                        item.getQuantity(),
-                        item.getOriginBranchName(),
-                        item.getDestinationBranchName()
-                ))
+                .map(ProductTransferService::toStockTransfer)
                 .toList();
         if (!reverts.isEmpty()) {
             productService.revertBranchStock(companyOid, reverts);
@@ -359,15 +352,25 @@ public class ProductTransferService {
         Set<String> newSignatures = signaturesOf(prepared.items());
         return existingItems.stream()
                 .filter(item -> !newSignatures.contains(signatureOf(item)))
-                .map(item -> new BranchStockTransfer(
-                        item.getProductOid(),
-                        item.getOriginBranchOid(),
-                        item.getDestinationBranchOid(),
-                        item.getQuantity(),
-                        item.getOriginBranchName(),
-                        item.getDestinationBranchName()
-                ))
+                .map(ProductTransferService::toStockTransfer)
                 .toList();
+    }
+
+    /**
+     * Converts a stored product line into a stock movement to revert.
+     *
+     * @param item Stored product line.
+     * @return Stock movement restoring the line quantities.
+     */
+    private static BranchStockTransfer toStockTransfer(ProductTransferItem item) {
+        return new BranchStockTransfer(
+                item.getProductOid(),
+                item.getOriginBranchOid(),
+                item.getDestinationBranchOid(),
+                item.getQuantity(),
+                item.getOriginBranchName(),
+                item.getDestinationBranchName()
+        );
     }
 
     /**
