@@ -328,6 +328,122 @@ public final class Product {
     }
 
     /**
+     * Moves stock between two branches without changing the aggregate stock.
+     *
+     * <p>The origin branch must be assigned to the product and hold at least
+     * the requested quantity. The destination branch is credited with the same
+     * quantity, appending a new assignment when the product is not yet
+     * assigned to it. Because the quantity only changes branch, the aggregate
+     * stock and the sum of the branch quantities stay consistent.</p>
+     *
+     * @param originBranchOid Branch to subtract from.
+     * @param destinationBranchOid Branch to credit.
+     * @param quantity Quantity to move, in base units.
+     * @param destinationBranchName Display name used when the destination assignment is created.
+     * @return New product instance with the updated branch quantities and timestamp.
+     * @throws InsufficientStockException if the origin branch quantity is lower than requested.
+     * @throws InvalidEntityStateException if the product has no branches or is not assigned to the origin branch.
+     */
+    public Product transferBranchQuantity(
+            String originBranchOid,
+            String destinationBranchOid,
+            Integer quantity,
+            String destinationBranchName
+    ) {
+        if (branches.isEmpty()) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_WITHOUT_BRANCHES);
+        }
+        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 1);
+        boolean originFound = false;
+        boolean destinationFound = false;
+        for (ProductBranch branch : branches) {
+            if (branch.branchOid().equals(originBranchOid)) {
+                originFound = true;
+                if (branch.quantity() < quantity) {
+                    throw new InsufficientStockException(SaleConstants.INSUFFICIENT_BRANCH_STOCK);
+                }
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        branch.quantity() - quantity
+                ));
+            } else if (branch.branchOid().equals(destinationBranchOid)) {
+                destinationFound = true;
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        branch.quantity() + quantity
+                ));
+            } else {
+                updatedBranches.add(branch);
+            }
+        }
+        if (!originFound) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED);
+        }
+        if (!destinationFound) {
+            updatedBranches.add(new ProductBranch(destinationBranchOid, destinationBranchName, quantity));
+        }
+        Builder builder = copyBase();
+        builder.branches = List.copyOf(updatedBranches);
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
+     * Reverts a previous branch transfer, restoring the historical quantities.
+     *
+     * <p>The origin branch is credited back with the transferred quantity,
+     * appending its assignment when it is no longer present. The destination
+     * branch is debited by the same quantity, never dropping below zero: when
+     * the stock was already consumed elsewhere the revert restores as much as
+     * is available, keeping the record as history instead of failing.</p>
+     *
+     * @param originBranchOid Branch that originally sent the stock.
+     * @param destinationBranchOid Branch that originally received the stock.
+     * @param quantity Quantity to revert, in base units.
+     * @param originBranchName Display name used when the origin assignment is recreated.
+     * @return New product instance with the reverted branch quantities and timestamp.
+     */
+    public Product revertBranchTransfer(
+            String originBranchOid,
+            String destinationBranchOid,
+            Integer quantity,
+            String originBranchName
+    ) {
+        if (branches.isEmpty()) {
+            return this;
+        }
+        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 2);
+        boolean originFound = false;
+        for (ProductBranch branch : branches) {
+            if (branch.branchOid().equals(originBranchOid)) {
+                originFound = true;
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        branch.quantity() + quantity
+                ));
+            } else if (branch.branchOid().equals(destinationBranchOid)) {
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        Math.max(0, branch.quantity() - quantity)
+                ));
+            } else {
+                updatedBranches.add(branch);
+            }
+        }
+        if (!originFound) {
+            updatedBranches.add(new ProductBranch(originBranchOid, originBranchName, quantity));
+        }
+        Builder builder = copyBase();
+        builder.branches = List.copyOf(updatedBranches);
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
      * Updates the public sale price of the product.
      *
      * @param unitPublicCost New unit public cost.
