@@ -511,10 +511,13 @@ public class ProductService {
      */
     public List<Product> transferBranchStock(CompanyOid companyOid, List<BranchStockTransfer> transfers) {
         Map<String, List<BranchStockTransfer>> transfersByProduct = groupByProduct(transfers);
+        Map<String, Product> productsByOid = findProductsByOid(companyOid, transfersByProduct.keySet());
         Map<String, Product> updatedByOid = new LinkedHashMap<>();
         for (Map.Entry<String, List<BranchStockTransfer>> entry : transfersByProduct.entrySet()) {
-            Product product = productRepository.findByIdAndCompany(companyOid, entry.getKey())
-                    .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
+            Product product = productsByOid.get(entry.getKey());
+            if (product == null) {
+                throw new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND);
+            }
             Product updated = product;
             for (BranchStockTransfer transfer : entry.getValue()) {
                 updated = updated.transferBranchQuantity(
@@ -547,13 +550,14 @@ public class ProductService {
      */
     public List<Product> revertBranchStock(CompanyOid companyOid, List<BranchStockTransfer> transfers) {
         Map<String, List<BranchStockTransfer>> transfersByProduct = groupByProduct(transfers);
+        Map<String, Product> productsByOid = findProductsByOid(companyOid, transfersByProduct.keySet());
         Map<String, Product> updatedByOid = new LinkedHashMap<>();
         for (Map.Entry<String, List<BranchStockTransfer>> entry : transfersByProduct.entrySet()) {
-            Optional<Product> product = productRepository.findByIdAndCompany(companyOid, entry.getKey());
-            if (product.isEmpty()) {
+            Product product = productsByOid.get(entry.getKey());
+            if (product == null) {
                 continue;
             }
-            Product updated = product.get();
+            Product updated = product;
             for (BranchStockTransfer transfer : entry.getValue()) {
                 updated = updated.revertBranchTransfer(
                         transfer.originBranchOid(),
@@ -584,6 +588,21 @@ public class ProductService {
                     .add(transfer);
         }
         return transfersByProduct;
+    }
+
+    /**
+     * Loads the referenced products of a company in a single query.
+     *
+     * @param companyOid Owning company identifier.
+     * @param productOids Product identifiers to resolve.
+     * @return Products found inside the company keyed by identifier.
+     */
+    private Map<String, Product> findProductsByOid(CompanyOid companyOid, Set<String> productOids) {
+        if (productOids.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findByIds(companyOid, productOids).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (first, second) -> first));
     }
 
     /**

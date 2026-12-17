@@ -10,8 +10,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -89,5 +91,20 @@ public class UnitOfMeasureValidator {
                     .toList();
             throw new InvalidRequestException(ResponseConstants.VALIDATION_ERROR_MESSAGE, errors);
         }
+    }
+
+    /**
+     * Loads every active unit of measure of the company keyed by identifier.
+     *
+     * <p>Intended for flows that resolve several lines at once, such as
+     * product transfers, so catalog lookups cost a single query instead of
+     * one per line.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @return Active units of measure keyed by identifier.
+     */
+    public Map<String, UnitOfMeasure> resolveActiveByCompany(CompanyOid companyOid) {
+        return unitOfMeasureRepository.findActiveByCompany(companyOid).stream()
+                .collect(Collectors.toMap(UnitOfMeasure::getId, Function.identity(), (first, second) -> first));
     }
 }

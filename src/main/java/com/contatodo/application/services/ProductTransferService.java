@@ -24,6 +24,7 @@ import com.contatodo.domain.repositories.ProductTransferRepository;
 import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.constants.ProductTransferConstants;
 import com.contatodo.shared.constants.ResponseConstants;
+import com.contatodo.shared.constants.UnitOfMeasureConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
@@ -33,7 +34,10 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Service containing product transfer business logic.
@@ -265,14 +269,26 @@ public class ProductTransferService {
      * @return Prepared transfer lines and their stock movements.
      */
     private PreparedTransfer prepareLines(CompanyOid companyOid, List<ProductTransferItemRequest> requestedProducts) {
+        Map<String, Product> productsByOid = loadProductsByOid(companyOid, requestedProducts);
+        Map<String, UnitOfMeasure> unitsByOid = unitOfMeasureValidator.resolveActiveByCompany(companyOid);
+        Map<String, Branch> branchesByOid = loadActiveBranchesByOid(companyOid);
+
         List<ProductTransferItem> items = new ArrayList<>(requestedProducts.size());
         List<BranchStockTransfer> stockTransfers = new ArrayList<>(requestedProducts.size());
         for (ProductTransferItemRequest request : requestedProducts) {
-            Product product = productRepository.findByIdAndCompany(companyOid, request.getProductOid())
-                    .orElseThrow(() -> new ResourceNotFoundException(ProductTransferConstants.PRODUCT_NOT_FOUND));
-            UnitOfMeasure unitOfMeasure = unitOfMeasureValidator.requireActive(companyOid, request.getUnitOfMeasureOid());
-            Branch originBranch = requireActiveBranch(companyOid, request.getOriginBranchOid());
-            Branch destinationBranch = requireActiveBranch(companyOid, request.getDestinationBranchOid());
+            Product product = productsByOid.get(request.getProductOid());
+            if (product == null) {
+                throw new ResourceNotFoundException(ProductTransferConstants.PRODUCT_NOT_FOUND);
+            }
+            UnitOfMeasure unitOfMeasure = unitsByOid.get(request.getUnitOfMeasureOid());
+            if (unitOfMeasure == null) {
+                throw new InvalidRequestException(
+                        ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                        List.of(UnitOfMeasureConstants.NOT_FOUND_ERROR + ": " + request.getUnitOfMeasureOid())
+                );
+            }
+            Branch originBranch = requireActiveBranch(branchesByOid, request.getOriginBranchOid());
+            Branch destinationBranch = requireActiveBranch(branchesByOid, request.getDestinationBranchOid());
 
             int baseQuantity = packConversionService.toBaseUnits(
                     request.getQuantity(),
@@ -305,20 +321,52 @@ public class ProductTransferService {
     }
 
     /**
-     * Resolves a branch that can receive or send transferred stock.
+     * Loads every product referenced by the requested lines in a single query.
      *
      * @param companyOid Owning company identifier.
+     * @param requestedProducts Product lines supplied in the request.
+     * @return Referenced products keyed by identifier.
+     */
+    private Map<String, Product> loadProductsByOid(
+            CompanyOid companyOid,
+            List<ProductTransferItemRequest> requestedProducts
+    ) {
+        Set<String> productOids = requestedProducts.stream()
+                .map(ProductTransferItemRequest::getProductOid)
+                .collect(Collectors.toSet());
+        return productRepository.findByIds(companyOid, productOids).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (first, second) -> first));
+    }
+
+    /**
+     * Loads the active branches of the company keyed by identifier.
+     *
+     * @param companyOid Owning company identifier.
+     * @return Active branches keyed by identifier.
+     */
+    private Map<String, Branch> loadActiveBranchesByOid(CompanyOid companyOid) {
+        return branchRepository.findAllNotDeletedByCompany(companyOid).stream()
+                .filter(branch -> Boolean.TRUE.equals(branch.getIsActive()))
+                .collect(Collectors.toMap(Branch::getId, Function.identity(), (first, second) -> first));
+    }
+
+    /**
+     * Resolves a branch that can receive or send transferred stock.
+     *
+     * @param branchesByOid Active branches of the company keyed by identifier.
      * @param branchOid Branch identifier supplied in the request.
      * @return Resolved active branch.
      * @throws InvalidRequestException when the branch is missing, deleted or inactive.
      */
-    private Branch requireActiveBranch(CompanyOid companyOid, String branchOid) {
-        return branchRepository.findNotDeletedByCompanyAndOid(companyOid, branchOid)
-                .filter(branch -> Boolean.TRUE.equals(branch.getIsActive()))
-                .orElseThrow(() -> new InvalidRequestException(
-                        ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                        List.of(ProductTransferConstants.BRANCH_NOT_FOUND + ": " + branchOid)
-                ));
+    private Branch requireActiveBranch(Map<String, Branch> branchesByOid, String branchOid) {
+        Branch branch = branchesByOid.get(branchOid);
+        if (branch == null) {
+            throw new InvalidRequestException(
+                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                    List.of(ProductTransferConstants.BRANCH_NOT_FOUND + ": " + branchOid)
+            );
+        }
+        return branch;
     }
 
     /**

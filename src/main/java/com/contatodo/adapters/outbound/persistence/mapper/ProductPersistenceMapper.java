@@ -46,6 +46,7 @@ public class ProductPersistenceMapper implements PersistenceMapper<ProductDocume
                 .toList());
         document.setCreatedDate(product.getCreatedDate());
         document.setUpdatedDate(product.getUpdatedDate());
+        document.setVersion(product.getVersion());
         return document;
     }
 
@@ -78,6 +79,7 @@ public class ProductPersistenceMapper implements PersistenceMapper<ProductDocume
                 .branches(toBranches(document.getBranches()))
                 .createdDate(document.getCreatedDate())
                 .updatedDate(document.getUpdatedDate())
+                .version(document.getVersion())
                 .build();
     }
 

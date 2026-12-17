@@ -45,6 +45,7 @@ public final class Product {
     private final List<ProductBranch> branches;
     private final LocalDateTime createdDate;
     private final LocalDateTime updatedDate;
+    private final Long version;
 
     /**
      * Creates a product from its builder.
@@ -71,6 +72,7 @@ public final class Product {
         this.branches = builder.branches == null ? List.of() : List.copyOf(builder.branches);
         this.createdDate = builder.createdDate;
         this.updatedDate = builder.updatedDate;
+        this.version = builder.version;
     }
 
     /**
@@ -180,6 +182,15 @@ public final class Product {
 
     public LocalDateTime getUpdatedDate() {
         return updatedDate;
+    }
+
+    /**
+     * Gets the optimistic locking version carried by the persistence layer.
+     *
+     * @return Version value, or null for products never persisted.
+     */
+    public Long getVersion() {
+        return version;
     }
 
     /**
@@ -568,7 +579,8 @@ public final class Product {
                 .companyOid(companyOid)
                 .branches(branches)
                 .createdDate(createdDate)
-                .updatedDate(updatedDate);
+                .updatedDate(updatedDate)
+                .version(version);
     }
 
     /**
@@ -595,6 +607,7 @@ public final class Product {
         private List<ProductBranch> branches;
         private LocalDateTime createdDate;
         private LocalDateTime updatedDate;
+        private Long version;
 
         /**
          * Sets the identifier.
@@ -802,6 +815,17 @@ public final class Product {
          */
         public Builder updatedDate(LocalDateTime updatedDate) {
             this.updatedDate = updatedDate;
+            return this;
+        }
+
+        /**
+         * Sets the optimistic locking version.
+         *
+         * @param version Version value.
+         * @return This builder.
+         */
+        public Builder version(Long version) {
+            this.version = version;
             return this;
         }
 

@@ -32,7 +32,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -77,6 +80,10 @@ class ProductTransferServiceTest {
     private CompanyService companyService;
 
     private ProductTransferService productTransferService;
+    private final Map<String, Product> catalogProducts = new HashMap<>();
+    private final Map<String, UnitOfMeasure> catalogUnits = new HashMap<>();
+    private boolean productsStubbed;
+    private boolean unitsStubbed;
 
     @BeforeEach
     void setUp() {
@@ -129,7 +136,7 @@ class ProductTransferServiceTest {
     void createTransferRejectsAnUnknownProductBeforeMovingStock() {
         CreateProductTransferRequest request = createRequest(itemRequest("missing", 1));
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(COMPANY_OID);
-        when(productRepository.findByIdAndCompany(COMPANY_OID, "missing")).thenReturn(Optional.empty());
+        when(productRepository.findByIds(eq(COMPANY_OID), any())).thenReturn(List.of());
 
         assertThrows(ResourceNotFoundException.class, () -> productTransferService.createTransfer(request));
         verify(productService, never()).transferBranchStock(any(), anyList());
@@ -312,32 +319,46 @@ class ProductTransferServiceTest {
     }
 
     private void stubCatalog(String productOid) {
-        when(productRepository.findByIdAndCompany(COMPANY_OID, productOid))
-                .thenReturn(Optional.of(Product.builder()
-                        .id(productOid)
-                        .name("Cafe")
-                        .stock(10)
-                        .realCost(10.0)
-                        .unitRealCost(10.0)
-                        .unitPublicCost(15.0)
-                        .packSize(3)
-                        .branches(List.of(
-                                new ProductBranch("branch-1", "Centro", 6),
-                                new ProductBranch("branch-2", "Norte", 4)
-                        ))
-                        .build()));
+        catalogProducts.put(productOid, Product.builder()
+                .id(productOid)
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .packSize(3)
+                .branches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6),
+                        new ProductBranch("branch-2", "Norte", 4)
+                ))
+                .build());
+        if (!productsStubbed) {
+            productsStubbed = true;
+            when(productRepository.findByIds(eq(COMPANY_OID), any()))
+                    .thenAnswer(invocation -> {
+                        Collection<String> ids = invocation.getArgument(1);
+                        return catalogProducts.values().stream()
+                                .filter(product -> ids.contains(product.getId()))
+                                .toList();
+                    });
+        }
     }
 
     private void stubUnit(String unitOid, String name, boolean isPack) {
-        when(unitOfMeasureValidator.requireActive(COMPANY_OID, unitOid))
-                .thenReturn(unit(unitOid, name, isPack));
+        catalogUnits.put(unitOid, unit(unitOid, name, isPack));
+        if (!unitsStubbed) {
+            unitsStubbed = true;
+            when(unitOfMeasureValidator.resolveActiveByCompany(COMPANY_OID))
+                    .thenAnswer(invocation -> new HashMap<>(catalogUnits));
+        }
     }
 
     private void stubBranches() {
-        when(branchRepository.findNotDeletedByCompanyAndOid(COMPANY_OID, "branch-1"))
-                .thenReturn(Optional.of(branch("branch-1", "Centro")));
-        when(branchRepository.findNotDeletedByCompanyAndOid(COMPANY_OID, "branch-2"))
-                .thenReturn(Optional.of(branch("branch-2", "Norte")));
+        when(branchRepository.findAllNotDeletedByCompany(COMPANY_OID))
+                .thenReturn(List.of(
+                        branch("branch-1", "Centro"),
+                        branch("branch-2", "Norte")
+                ));
     }
 
     private UnitOfMeasure unit(String id, String name, boolean isPack) {
