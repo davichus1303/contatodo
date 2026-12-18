@@ -23,6 +23,7 @@ import com.contatodo.domain.repositories.ProductTransferRepository;
 import com.contatodo.shared.constants.ProductTransferConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
+import com.contatodo.shared.utils.DateUtils;
 import com.contatodo.shared.validators.FieldValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -277,16 +278,17 @@ class ProductTransferServiceTest {
     @Test
     void getTransfersPageReturnsTheCursorPage() {
         ProductTransfer transfer = storedTransfer(item("product-1", 4, "unit-1"));
+        LocalDate selectedDate = LocalDate.now().minusDays(1);
         when(companyService.resolveReadCompanyOid("company-1")).thenReturn(COMPANY_OID);
         when(productTransferRepository.findCursorPageNotDeleted(
                 eq(COMPANY_OID),
-                eq(LocalDateTime.of(2026, 12, 18, 0, 1)),
-                eq(LocalDateTime.of(2026, 12, 18, 23, 59, 59)),
+                eq(selectedDate.atTime(0, 1)),
+                eq(DateUtils.endOfDay(selectedDate)),
                 eq(false), any(), any(), eq(11), eq(true)))
                 .thenReturn(List.of(transfer));
 
         CursorPageResponse<ProductTransferResponse> page = productTransferService.getTransfersPage(
-                LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 18),
+                selectedDate, selectedDate,
                 "company-1", "date", "desc", null, "next", 10);
 
         assertEquals(1, page.getContent().size());
