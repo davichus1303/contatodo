@@ -117,7 +117,7 @@ class SaleServiceTest {
     @BeforeEach
     void setUp() {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
-        lenient().when(saleRepository.nextSaleNumber()).thenReturn(1L);
+        lenient().when(saleRepository.nextSaleNumber(any())).thenReturn(1L);
         saleService = new SaleService(
                 saleRepository, expenseRepository, productRepository, dealRepository, userRepository,
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
@@ -701,7 +701,7 @@ class SaleServiceTest {
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithStock(5)));
         stubValidUnit();
-        when(saleRepository.nextSaleNumber()).thenReturn(42L);
+        when(saleRepository.nextSaleNumber(any())).thenReturn(42L);
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 

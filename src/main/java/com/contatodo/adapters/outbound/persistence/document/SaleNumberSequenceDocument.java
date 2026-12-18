@@ -6,9 +6,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
 /**
  * Counter document backing the atomic sale numbering.
  *
- * <p>A single document holds the global counter, so an increment is confined
- * to one MongoDB document and concurrent reservations cannot receive the same
- * value.</p>
+ * <p>Each document is identified by one company, so an increment is confined
+ * to a single MongoDB document and concurrent reservations for that company
+ * cannot receive the same value.</p>
  */
 @Document(collection = SaleNumberSequenceDocument.COLLECTION_NAME)
 public class SaleNumberSequenceDocument {

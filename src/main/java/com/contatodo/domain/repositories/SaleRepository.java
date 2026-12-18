@@ -21,15 +21,16 @@ public interface SaleRepository {
     Sale save(Sale sale);
 
     /**
-     * Atomically reserves the next sale number.
+     * Atomically reserves the next sale number for the given company.
      *
-     * <p>Sale numbers grow ascending across the whole installation, independent
-     * of company and date. Implementations must guarantee that concurrent calls
-     * receive distinct, consecutive values.</p>
+     * <p>Sale numbers grow ascending per company and never restart per day.
+     * Implementations must guarantee that concurrent calls for the same
+     * company receive distinct, consecutive values.</p>
      *
-     * @return Next sequential sale number.
+     * @param companyOid Owning company, {@code null} keeps sales without a company.
+     * @return Next sequential sale number for that company.
      */
-    long nextSaleNumber();
+    long nextSaleNumber(CompanyOid companyOid);
 
     /**
      * Finds sales on a specific date for the given company.

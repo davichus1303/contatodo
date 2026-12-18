@@ -69,11 +69,11 @@ public class SaleRepositoryAdapter implements SaleRepository {
      * {@inheritDoc}
      */
     @Override
-    public long nextSaleNumber() {
+    public long nextSaleNumber(CompanyOid companyOid) {
         Query sequenceQuery = Query.query(Criteria.where(SalePersistenceConstants.ID_FIELD)
-                .is(SalePersistenceConstants.SALE_NUMBER_SEQUENCE_ID));
+                .is(sequenceId(companyOid)));
         if (!mongoTemplate.exists(sequenceQuery, SaleNumberSequenceDocument.COLLECTION_NAME)) {
-            seedSequenceFromHighestSaleNumber(sequenceQuery);
+            seedSequenceFromHighestSaleNumber(sequenceQuery, companyOid);
         }
         Update update = new Update().inc(SalePersistenceConstants.SEQUENCE_VALUE_FIELD, 1);
         FindAndModifyOptions options = FindAndModifyOptions.options().upsert(true).returnNew(true);
@@ -99,13 +99,14 @@ public class SaleRepositoryAdapter implements SaleRepository {
      * or increment can never be overwritten.</p>
      *
      * @param sequenceQuery Query matching the counter document.
+     * @param companyOid Owning company whose highest sale number seeds the counter.
      */
-    private void seedSequenceFromHighestSaleNumber(Query sequenceQuery) {
-        SaleDocument highest = mongoTemplate.findOne(
-                new Query().with(Sort.by(Sort.Direction.DESC, SalePersistenceConstants.SALE_NUMBER_FIELD))
-                        .limit(1),
-                SaleDocument.class
-        );
+    private void seedSequenceFromHighestSaleNumber(Query sequenceQuery, CompanyOid companyOid) {
+        Query highestQuery = Query.query(Criteria.where(SalePersistenceConstants.COMPANY_OID_FIELD)
+                        .is(companyOid != null ? companyOid.value() : null))
+                .with(Sort.by(Sort.Direction.DESC, SalePersistenceConstants.SALE_NUMBER_FIELD))
+                .limit(1);
+        SaleDocument highest = mongoTemplate.findOne(highestQuery, SaleDocument.class);
         long seed = highest != null && highest.getSaleNumber() != null ? highest.getSaleNumber() : 0L;
         mongoTemplate.upsert(
                 sequenceQuery,
@@ -113,6 +114,17 @@ public class SaleRepositoryAdapter implements SaleRepository {
                 SaleNumberSequenceDocument.class,
                 SaleNumberSequenceDocument.COLLECTION_NAME
         );
+    }
+
+    /**
+     * Builds the per-company counter identifier.
+     *
+     * @param companyOid Owning company, {@code null} keeps sales without a company.
+     * @return Stable counter identifier.
+     */
+    private String sequenceId(CompanyOid companyOid) {
+        return SalePersistenceConstants.SALE_NUMBER_SEQUENCE_ID + "|"
+                + (companyOid != null ? companyOid.value() : "");
     }
 
     /**

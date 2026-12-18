@@ -155,8 +155,8 @@ public class SaleService {
      * <p>When the request carries payment method lines, their amounts must add
      * up to the sale total and are stored with the sale.</p>
      *
-     * <p>The sale number is reserved atomically by the repository, so
-     * concurrent sales cannot reuse it.</p>
+     * <p>The sale number is reserved atomically per company by the repository,
+     * so concurrent sales of the same company cannot reuse it.</p>
      *
      * @param request Create sale request.
      * @return Created sale response.
@@ -173,7 +173,7 @@ public class SaleService {
         String branchOid = resolveSaleBranchOid(request.getBranchOid());
         PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts(), branchOid);
 
-        long saleNumber = saleRepository.nextSaleNumber();
+        long saleNumber = saleRepository.nextSaleNumber(companyOid);
         List<SalePaymentMethod> paymentMethods = toPaymentMethods(request.getPaymentMethods());
         Sale sale = Sale.place(
                 saleNumber,
