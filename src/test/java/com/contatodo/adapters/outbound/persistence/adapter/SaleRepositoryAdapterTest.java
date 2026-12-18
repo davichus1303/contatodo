@@ -58,13 +58,13 @@ class SaleRepositoryAdapterTest {
     private final LocalDateTime end = LocalDateTime.of(2026, 9, 30, 23, 59, 59);
 
     @Test
-    void nextSaleNumberIncrementsAndReturnsTheGlobalCounter() {
+    void nextSaleNumberIncrementsAndReturnsTheCompanyCounter() {
         SaleNumberSequenceDocument sequence = new SaleNumberSequenceDocument();
         sequence.setValue(7L);
         stubSequenceExists(true);
         stubSequenceLookup(sequence);
 
-        long result = adapter.nextSaleNumber();
+        long result = adapter.nextSaleNumber(CompanyOid.of("company-1"));
 
         assertEquals(7L, result);
 
@@ -78,14 +78,36 @@ class SaleRepositoryAdapterTest {
                 eq(SaleNumberSequenceDocument.class),
                 eq(SaleNumberSequenceDocument.COLLECTION_NAME)
         );
-        assertEquals("sale-number", queryCaptor.getValue().getQueryObject().get("_id"));
+        assertEquals("sale-number|company-1", queryCaptor.getValue().getQueryObject().get("_id"));
         assertEquals(new Document("$inc", new Document("value", 1)), updateCaptor.getValue().getUpdateObject());
         assertTrue(optionsCaptor.getValue().isUpsert());
         assertTrue(optionsCaptor.getValue().isReturnNew());
     }
 
     @Test
-    void nextSaleNumberSeedsTheCounterFromTheHighestStoredSaleNumber() {
+    void nextSaleNumberUsesAnEmptyCompanyKeyForRootSales() {
+        SaleNumberSequenceDocument sequence = new SaleNumberSequenceDocument();
+        sequence.setValue(3L);
+        stubSequenceExists(true);
+        stubSequenceLookup(sequence);
+
+        long result = adapter.nextSaleNumber(null);
+
+        assertEquals(3L, result);
+
+        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).findAndModify(
+                queryCaptor.capture(),
+                any(UpdateDefinition.class),
+                any(FindAndModifyOptions.class),
+                eq(SaleNumberSequenceDocument.class),
+                eq(SaleNumberSequenceDocument.COLLECTION_NAME)
+        );
+        assertEquals("sale-number|", queryCaptor.getValue().getQueryObject().get("_id"));
+    }
+
+    @Test
+    void nextSaleNumberSeedsTheCounterFromTheHighestStoredSaleNumberOfTheCompany() {
         SaleDocument highest = new SaleDocument();
         highest.setSaleNumber(42L);
         stubSequenceExists(false);
@@ -94,12 +116,13 @@ class SaleRepositoryAdapterTest {
         sequence.setValue(43L);
         stubSequenceLookup(sequence);
 
-        long result = adapter.nextSaleNumber();
+        long result = adapter.nextSaleNumber(CompanyOid.of("company-1"));
 
         assertEquals(43L, result);
 
         ArgumentCaptor<Query> findOneCaptor = ArgumentCaptor.forClass(Query.class);
         verify(mongoTemplate).findOne(findOneCaptor.capture(), eq(SaleDocument.class));
+        assertEquals("company-1", findOneCaptor.getValue().getQueryObject().get("companyOid"));
         assertEquals(-1, findOneCaptor.getValue().getSortObject().get("saleNumber"));
         assertEquals(1, findOneCaptor.getValue().getLimit());
 
@@ -111,7 +134,7 @@ class SaleRepositoryAdapterTest {
                 eq(SaleNumberSequenceDocument.class),
                 eq(SaleNumberSequenceDocument.COLLECTION_NAME)
         );
-        assertEquals("sale-number", seedQueryCaptor.getValue().getQueryObject().get("_id"));
+        assertEquals("sale-number|company-1", seedQueryCaptor.getValue().getQueryObject().get("_id"));
         assertEquals(
                 new Document("$setOnInsert", new Document("value", 42L)),
                 seedUpdateCaptor.getValue().getUpdateObject()
@@ -124,7 +147,7 @@ class SaleRepositoryAdapterTest {
         when(mongoTemplate.findOne(any(Query.class), eq(SaleDocument.class))).thenReturn(null);
         stubSequenceLookup(null);
 
-        assertThrows(IllegalStateException.class, () -> adapter.nextSaleNumber());
+        assertThrows(IllegalStateException.class, () -> adapter.nextSaleNumber(CompanyOid.of("company-1")));
 
         ArgumentCaptor<UpdateDefinition> seedUpdateCaptor = ArgumentCaptor.forClass(UpdateDefinition.class);
         verify(mongoTemplate).upsert(

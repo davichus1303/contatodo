@@ -111,10 +111,14 @@ class MongoPersistenceRoundTripTest {
     }
 
     @Test
-    void saleNumbersAreConsecutiveAcrossCompaniesAndDates() {
-        assertEquals(1L, saleRepository.nextSaleNumber());
-        assertEquals(2L, saleRepository.nextSaleNumber());
-        assertEquals(3L, saleRepository.nextSaleNumber());
+    void saleNumbersAreConsecutiveAndIsolatedPerCompany() {
+        CompanyOid companyA = CompanyOid.of("company-counter-a");
+        CompanyOid companyB = CompanyOid.of("company-counter-b");
+
+        assertEquals(1L, saleRepository.nextSaleNumber(companyA));
+        assertEquals(2L, saleRepository.nextSaleNumber(companyA));
+        assertEquals(1L, saleRepository.nextSaleNumber(companyB));
+        assertEquals(3L, saleRepository.nextSaleNumber(companyA));
     }
 
     @Test
