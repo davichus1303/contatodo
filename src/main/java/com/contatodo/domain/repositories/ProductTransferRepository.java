@@ -37,6 +37,8 @@ public interface ProductTransferRepository {
      * creation date and identifier of the boundary item.</p>
      *
      * @param companyOid Owning company, {@code null} keeps transfers without a company.
+     * @param startDate Inclusive lower bound of the creation date range.
+     * @param endDate Inclusive upper bound of the creation date range.
      * @param ascending Whether the sort is ascending.
      * @param cursorDate Creation date of the boundary item, or null for the first page.
      * @param cursorId Identifier of the boundary item, or null for the first page.
@@ -46,6 +48,8 @@ public interface ProductTransferRepository {
      */
     List<ProductTransfer> findCursorPageNotDeleted(
             CompanyOid companyOid,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
             boolean ascending,
             LocalDateTime cursorDate,
             String cursorId,

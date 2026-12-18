@@ -14,6 +14,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -74,16 +75,26 @@ public class ProductTransferRepositoryAdapter implements ProductTransferReposito
     @Override
     public List<ProductTransfer> findCursorPageNotDeleted(
             CompanyOid companyOid,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
             boolean ascending,
             LocalDateTime cursorDate,
             String cursorId,
             int limit,
             boolean forward
     ) {
-        Query query = notDeletedQuery(companyOid);
+        // The company filter, keyset boundary and date-range filter are all
+        // joined in one andOperator. Adding a second null-key criteria to a
+        // Query is rejected by Spring Data MongoDB, so every filter is passed
+        // as an operand of the same composite criteria.
+        List<Criteria> filters = new ArrayList<>();
+        filters.add(companyCriteria(companyOid));
+        filters.add(Criteria.where("isDeleted").ne(true));
+        filters.add(Criteria.where("createdDate").gte(startDate).lte(endDate));
         if (cursorDate != null && cursorId != null) {
-            query.addCriteria(keysetCriteria(ascending, cursorDate, cursorId, forward));
+            filters.add(keysetCriteria(ascending, cursorDate, cursorId, forward));
         }
+        Query query = Query.query(new Criteria().andOperator(filters));
 
         Sort.Direction displayDirection = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
         Sort.Direction queryDirection = forward ? displayDirection : reverse(displayDirection);
@@ -157,10 +168,29 @@ public class ProductTransferRepositoryAdapter implements ProductTransferReposito
      * @return Query scoped to the given company.
      */
     private Query notDeletedQuery(CompanyOid companyOid) {
-        Query query = Query.query(new Criteria().andOperator(
-                Criteria.where("companyOid").is(companyOid != null ? companyOid.value() : null),
+        return Query.query(notDeletedCriteria(companyOid));
+    }
+
+    /**
+     * Builds the company and non-deleted filter as a single composite criteria.
+     *
+     * @param companyOid Owning company, {@code null} keeps transfers without a company.
+     * @return Composite criteria shared by every transfer read.
+     */
+    private Criteria notDeletedCriteria(CompanyOid companyOid) {
+        return new Criteria().andOperator(
+                companyCriteria(companyOid),
                 Criteria.where("isDeleted").ne(true)
-        ));
-        return query;
+        );
+    }
+
+    /**
+     * Builds the company-only filter shared by every transfer read.
+     *
+     * @param companyOid Owning company, {@code null} keeps transfers without a company.
+     * @return Criteria scoped to the given company.
+     */
+    private Criteria companyCriteria(CompanyOid companyOid) {
+        return Criteria.where("companyOid").is(companyOid != null ? companyOid.value() : null);
     }
 }

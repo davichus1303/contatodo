@@ -23,6 +23,7 @@ import com.contatodo.domain.repositories.ProductTransferRepository;
 import com.contatodo.shared.constants.ProductTransferConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
+import com.contatodo.shared.utils.DateUtils;
 import com.contatodo.shared.validators.FieldValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -276,12 +278,17 @@ class ProductTransferServiceTest {
     @Test
     void getTransfersPageReturnsTheCursorPage() {
         ProductTransfer transfer = storedTransfer(item("product-1", 4, "unit-1"));
+        LocalDate selectedDate = LocalDate.now().minusDays(1);
         when(companyService.resolveReadCompanyOid("company-1")).thenReturn(COMPANY_OID);
         when(productTransferRepository.findCursorPageNotDeleted(
-                eq(COMPANY_OID), eq(false), any(), any(), eq(11), eq(true)))
+                eq(COMPANY_OID),
+                eq(selectedDate.atTime(0, 1)),
+                eq(DateUtils.endOfDay(selectedDate)),
+                eq(false), any(), any(), eq(11), eq(true)))
                 .thenReturn(List.of(transfer));
 
         CursorPageResponse<ProductTransferResponse> page = productTransferService.getTransfersPage(
+                selectedDate, selectedDate,
                 "company-1", "date", "desc", null, "next", 10);
 
         assertEquals(1, page.getContent().size());
