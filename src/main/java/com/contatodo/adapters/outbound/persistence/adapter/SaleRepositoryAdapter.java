@@ -1,5 +1,6 @@
 package com.contatodo.adapters.outbound.persistence.adapter;
 
+import com.contatodo.adapters.outbound.persistence.SalePersistenceConstants;
 import com.contatodo.adapters.outbound.persistence.document.SaleDocument;
 import com.contatodo.adapters.outbound.persistence.document.SaleNumberSequenceDocument;
 import com.contatodo.adapters.outbound.persistence.mapper.SalePersistenceMapper;
@@ -32,8 +33,6 @@ import java.util.regex.Pattern;
  */
 @Repository
 public class SaleRepositoryAdapter implements SaleRepository {
-
-    private static final String SALE_NUMBER_SEQUENCE_ID = "sale-number";
 
     private final SaleMongoRepository saleMongoRepository;
     private final SalePersistenceMapper persistenceMapper;
@@ -71,11 +70,12 @@ public class SaleRepositoryAdapter implements SaleRepository {
      */
     @Override
     public long nextSaleNumber() {
-        Query sequenceQuery = Query.query(Criteria.where("_id").is(SALE_NUMBER_SEQUENCE_ID));
+        Query sequenceQuery = Query.query(Criteria.where(SalePersistenceConstants.ID_FIELD)
+                .is(SalePersistenceConstants.SALE_NUMBER_SEQUENCE_ID));
         if (!mongoTemplate.exists(sequenceQuery, SaleNumberSequenceDocument.COLLECTION_NAME)) {
             seedSequenceFromHighestSaleNumber(sequenceQuery);
         }
-        Update update = new Update().inc("value", 1);
+        Update update = new Update().inc(SalePersistenceConstants.SEQUENCE_VALUE_FIELD, 1);
         FindAndModifyOptions options = FindAndModifyOptions.options().upsert(true).returnNew(true);
 
         SaleNumberSequenceDocument sequence = mongoTemplate.findAndModify(
@@ -102,13 +102,14 @@ public class SaleRepositoryAdapter implements SaleRepository {
      */
     private void seedSequenceFromHighestSaleNumber(Query sequenceQuery) {
         SaleDocument highest = mongoTemplate.findOne(
-                new Query().with(Sort.by(Sort.Direction.DESC, "saleNumber")).limit(1),
+                new Query().with(Sort.by(Sort.Direction.DESC, SalePersistenceConstants.SALE_NUMBER_FIELD))
+                        .limit(1),
                 SaleDocument.class
         );
         long seed = highest != null && highest.getSaleNumber() != null ? highest.getSaleNumber() : 0L;
         mongoTemplate.upsert(
                 sequenceQuery,
-                new Update().setOnInsert("value", seed),
+                new Update().setOnInsert(SalePersistenceConstants.SEQUENCE_VALUE_FIELD, seed),
                 SaleNumberSequenceDocument.class,
                 SaleNumberSequenceDocument.COLLECTION_NAME
         );
@@ -130,7 +131,8 @@ public class SaleRepositoryAdapter implements SaleRepository {
     @Override
     public List<Sale> findBySaleDateBetween(CompanyOid companyOid, LocalDateTime startOfDay, LocalDateTime endOfDay) {
         Query query = companyQuery(companyOid);
-        query.addCriteria(Criteria.where("saleDate").gte(startOfDay).lte(endOfDay));
+        query.addCriteria(Criteria.where(SalePersistenceConstants.SALE_DATE_FIELD)
+                .gte(startOfDay).lte(endOfDay));
         return toEntityList(query);
     }
 
@@ -152,7 +154,8 @@ public class SaleRepositoryAdapter implements SaleRepository {
             boolean forward
     ) {
         Query query = companyQuery(companyOid);
-        query.addCriteria(Criteria.where("saleDate").gte(startOfDay).lte(endOfDay));
+        query.addCriteria(Criteria.where(SalePersistenceConstants.SALE_DATE_FIELD)
+                .gte(startOfDay).lte(endOfDay));
 
         String sortField = toSortField(sortBy);
         Criteria nameCriteria = nameCriteria(productName);
@@ -173,7 +176,8 @@ public class SaleRepositoryAdapter implements SaleRepository {
 
         Sort.Direction displayDirection = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
         Sort.Direction queryDirection = forward ? displayDirection : reverse(displayDirection);
-        query.with(Sort.by(queryDirection, sortField).and(Sort.by(queryDirection, "_id")));
+        query.with(Sort.by(queryDirection, sortField)
+                .and(Sort.by(queryDirection, SalePersistenceConstants.ID_FIELD)));
         query.limit(limit);
         return toEntityList(query);
     }
@@ -191,8 +195,10 @@ public class SaleRepositoryAdapter implements SaleRepository {
         }
         String quotedName = Pattern.quote(normalizedName);
         return new Criteria().orOperator(
-                Criteria.where("products.productName").regex(quotedName, "i"),
-                Criteria.where("productName").regex(quotedName, "i")
+                Criteria.where(SalePersistenceConstants.PRODUCTS_PRODUCT_NAME_FIELD)
+                        .regex(quotedName, SalePersistenceConstants.REGEX_CASE_INSENSITIVE),
+                Criteria.where(SalePersistenceConstants.PRODUCT_NAME_FIELD)
+                        .regex(quotedName, SalePersistenceConstants.REGEX_CASE_INSENSITIVE)
         );
     }
 
@@ -215,7 +221,9 @@ public class SaleRepositoryAdapter implements SaleRepository {
             String cursorId,
             boolean forward
     ) {
-        Object value = "totalSalePrice".equals(sortField) ? cursorTotal : cursorDate;
+        Object value = SalePersistenceConstants.TOTAL_SALE_PRICE_FIELD.equals(sortField)
+                ? cursorTotal
+                : cursorDate;
         if (value == null) {
             return null;
         }
@@ -225,8 +233,8 @@ public class SaleRepositoryAdapter implements SaleRepository {
                 ? Criteria.where(sortField).gt(value)
                 : Criteria.where(sortField).lt(value);
         Criteria idRange = greater
-                ? Criteria.where("_id").gt(id)
-                : Criteria.where("_id").lt(id);
+                ? Criteria.where(SalePersistenceConstants.ID_FIELD).gt(id)
+                : Criteria.where(SalePersistenceConstants.ID_FIELD).lt(id);
         return new Criteria().orOperator(
                 valueRange,
                 new Criteria().andOperator(Criteria.where(sortField).is(value), idRange)
@@ -251,8 +259,8 @@ public class SaleRepositoryAdapter implements SaleRepository {
      */
     private String toSortField(String sortBy) {
         return switch (sortBy) {
-            case SaleConstants.SALES_HISTORY_SORT_TOTAL -> "totalSalePrice";
-            default -> "saleDate";
+            case SaleConstants.SALES_HISTORY_SORT_TOTAL -> SalePersistenceConstants.TOTAL_SALE_PRICE_FIELD;
+            default -> SalePersistenceConstants.SALE_DATE_FIELD;
         };
     }
 
@@ -286,6 +294,7 @@ public class SaleRepositoryAdapter implements SaleRepository {
      * @return Query scoped to the given company.
      */
     private Query companyQuery(CompanyOid companyOid) {
-        return Query.query(Criteria.where("companyOid").is(companyOid != null ? companyOid.value() : null));
+        return Query.query(Criteria.where(SalePersistenceConstants.COMPANY_OID_FIELD)
+                .is(companyOid != null ? companyOid.value() : null));
     }
 }
