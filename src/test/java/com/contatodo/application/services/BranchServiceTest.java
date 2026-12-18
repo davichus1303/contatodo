@@ -94,6 +94,23 @@ class BranchServiceTest {
     }
 
     @Test
+    void getActiveBranchesUsesTheActiveRepositoryQuery() {
+        Branch branch = branch();
+        BranchResponse response = response();
+        when(companyService.resolveReadCompanyOid("param-company"))
+                .thenReturn(CompanyOid.of("resolved-company"));
+        when(branchRepository.findActiveByCompany(CompanyOid.of("resolved-company")))
+                .thenReturn(List.of(branch));
+        when(branchMapper.toResponseList(List.of(branch))).thenReturn(List.of(response));
+
+        List<BranchResponse> result = branchService.getActiveBranches("param-company");
+
+        assertEquals(List.of(response), result);
+        verify(branchRepository).findActiveByCompany(CompanyOid.of("resolved-company"));
+        verify(branchRepository, never()).findAllNotDeletedByCompany(any());
+    }
+
+    @Test
     void getBranchesPropagatesAnUnresolvableCompany() {
         when(companyService.resolveReadCompanyOid(any()))
                 .thenThrow(new ResourceNotFoundException(AuthConstants.COMPANY_CONTEXT_REQUIRED));

@@ -29,6 +29,14 @@ public interface BranchRepository {
     List<Branch> findAllNotDeletedByCompany(CompanyOid companyOid);
 
     /**
+     * Finds every active, non-deleted branch owned by the given company.
+     *
+     * @param companyOid Owning company.
+     * @return List of active branches ordered by name.
+     */
+    List<Branch> findActiveByCompany(CompanyOid companyOid);
+
+    /**
      * Finds the non-deleted branch with the given identifier inside the given
      * company, regardless of its active flag.
      *

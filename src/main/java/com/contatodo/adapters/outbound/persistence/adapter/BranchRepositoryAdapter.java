@@ -59,6 +59,17 @@ public class BranchRepositoryAdapter implements BranchRepository {
      * {@inheritDoc}
      */
     @Override
+    public List<Branch> findActiveByCompany(CompanyOid companyOid) {
+        String companyValue = companyOid != null ? companyOid.value() : null;
+        return persistenceMapper.toEntityList(
+                branchMongoRepository.findByIsActiveTrueAndIsDeleteFalseAndCompanyOidOrderByNameAsc(companyValue)
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Optional<Branch> findNotDeletedByCompanyAndOid(CompanyOid companyOid, String branchOid) {
         String companyValue = companyOid != null ? companyOid.value() : null;
         return branchMongoRepository.findByIsDeleteFalseAndCompanyOidAndId(companyValue, branchOid)

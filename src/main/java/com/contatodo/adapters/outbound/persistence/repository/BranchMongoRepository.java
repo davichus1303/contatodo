@@ -23,6 +23,14 @@ public interface BranchMongoRepository extends MongoRepository<BranchDocument, S
     List<BranchDocument> findByIsDeleteFalseAndCompanyOidOrderByNameAsc(String companyOid);
 
     /**
+     * Finds every active, non-deleted branch of the given company ordered by name.
+     *
+     * @param companyOid Owning company identifier.
+     * @return List of active branch documents.
+     */
+    List<BranchDocument> findByIsActiveTrueAndIsDeleteFalseAndCompanyOidOrderByNameAsc(String companyOid);
+
+    /**
      * Finds a non-deleted branch of the given company.
      *
      * @param companyOid Owning company identifier.

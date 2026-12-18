@@ -54,6 +54,19 @@ public class BranchController {
     }
 
     /**
+     * Retrieves the active, non-deleted branches of the resolved company.
+     *
+     * @param companyOid Company identifier supplied in the request.
+     * @return List of branches eligible for selection.
+     */
+    @GetMapping("/active")
+    public ResponseEntity<ApiResponse<List<BranchResponse>>> getActiveBranches(
+            @RequestParam(required = false) String companyOid) {
+        List<BranchResponse> branches = branchService.getActiveBranches(companyOid);
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, branches);
+    }
+
+    /**
      * Creates a new branch for the resolved company.
      *
      * @param request Create branch request.

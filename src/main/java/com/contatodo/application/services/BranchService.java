@@ -66,6 +66,21 @@ public class BranchService {
     }
 
     /**
+     * Retrieves the active, non-deleted branches of the resolved company.
+     *
+     * <p>Selection forms must not filter branch state themselves: the read model
+     * returned here is already restricted by the repository query.</p>
+     *
+     * @param requestedCompanyOid Company identifier supplied in the request.
+     * @return List of active branch responses.
+     */
+    public List<BranchResponse> getActiveBranches(String requestedCompanyOid) {
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        List<Branch> branches = branchRepository.findActiveByCompany(companyOid);
+        return branchMapper.toResponseList(branches);
+    }
+
+    /**
      * Creates a new branch for the resolved company.
      *
      * <p>A branch is unique by name inside its company. Deleted branches do not

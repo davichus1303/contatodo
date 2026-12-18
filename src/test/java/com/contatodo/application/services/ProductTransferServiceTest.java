@@ -361,7 +361,7 @@ class ProductTransferServiceTest {
     }
 
     private void stubBranches() {
-        when(branchRepository.findAllNotDeletedByCompany(COMPANY_OID))
+        when(branchRepository.findActiveByCompany(COMPANY_OID))
                 .thenReturn(List.of(
                         branch("branch-1", "Centro"),
                         branch("branch-2", "Norte")

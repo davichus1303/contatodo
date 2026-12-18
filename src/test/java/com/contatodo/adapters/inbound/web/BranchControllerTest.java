@@ -59,6 +59,17 @@ class BranchControllerTest {
     }
 
     @Test
+    void getActiveBranchesReturnsOkWithEnvelope() throws Exception {
+        when(branchService.getActiveBranches(any())).thenReturn(List.of(branchResponse()));
+
+        mockMvc.perform(get("/branch/active").param("companyOid", "c1").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data[0].id").value("b1"))
+                .andExpect(jsonPath("$.data[0].isActive").value(true));
+    }
+
+    @Test
     void createBranchReturnsOkWithEnvelope() throws Exception {
         when(branchService.createBranch(any())).thenReturn(branchResponse());
 
