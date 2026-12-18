@@ -4,11 +4,11 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 /**
- * Counter document backing the atomic daily sale numbering.
+ * Counter document backing the atomic sale numbering.
  *
- * <p>Each document is identified by one company and date, so an increment is
- * confined to a single MongoDB document and concurrent reservations cannot
- * receive the same value.</p>
+ * <p>A single document holds the global counter, so an increment is confined
+ * to one MongoDB document and concurrent reservations cannot receive the same
+ * value.</p>
  */
 @Document(collection = SaleNumberSequenceDocument.COLLECTION_NAME)
 public class SaleNumberSequenceDocument {

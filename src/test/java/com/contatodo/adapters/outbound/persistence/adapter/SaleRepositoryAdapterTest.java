@@ -7,7 +7,6 @@ import com.contatodo.adapters.outbound.persistence.repository.SaleMongoRepositor
 import com.contatodo.domain.entities.Sale;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.model.CompanyOid;
-import com.contatodo.shared.constants.SaleConstants;
 import org.bson.BsonRegularExpression;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -22,7 +21,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.UpdateDefinition;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,12 +58,13 @@ class SaleRepositoryAdapterTest {
     private final LocalDateTime end = LocalDateTime.of(2026, 9, 30, 23, 59, 59);
 
     @Test
-    void nextDailySaleNumberUpsertsAndReturnsAnIncrementedCompanyDateCounter() {
+    void nextSaleNumberIncrementsAndReturnsTheGlobalCounter() {
         SaleNumberSequenceDocument sequence = new SaleNumberSequenceDocument();
         sequence.setValue(7L);
+        stubSequenceExists(true);
         stubSequenceLookup(sequence);
 
-        long result = adapter.nextDailySaleNumber(CompanyOid.of("company-1"), LocalDate.of(2026, 9, 1));
+        long result = adapter.nextSaleNumber();
 
         assertEquals(7L, result);
 
@@ -79,31 +78,72 @@ class SaleRepositoryAdapterTest {
                 eq(SaleNumberSequenceDocument.class),
                 eq(SaleNumberSequenceDocument.COLLECTION_NAME)
         );
-        assertEquals("2026-09-01|company-1", queryCaptor.getValue().getQueryObject().get("_id"));
+        assertEquals("sale-number", queryCaptor.getValue().getQueryObject().get("_id"));
         assertEquals(new Document("$inc", new Document("value", 1)), updateCaptor.getValue().getUpdateObject());
         assertTrue(optionsCaptor.getValue().isUpsert());
         assertTrue(optionsCaptor.getValue().isReturnNew());
     }
 
     @Test
-    void nextDailySaleNumberUsesAnEmptyCompanyKeyForRootSales() {
-        stubSequenceLookup(null);
+    void nextSaleNumberSeedsTheCounterFromTheHighestStoredSaleNumber() {
+        SaleDocument highest = new SaleDocument();
+        highest.setSaleNumber(42L);
+        stubSequenceExists(false);
+        when(mongoTemplate.findOne(any(Query.class), eq(SaleDocument.class))).thenReturn(highest);
+        SaleNumberSequenceDocument sequence = new SaleNumberSequenceDocument();
+        sequence.setValue(43L);
+        stubSequenceLookup(sequence);
 
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
-                () -> adapter.nextDailySaleNumber(null, LocalDate.of(2026, 9, 1))
-        );
+        long result = adapter.nextSaleNumber();
 
-        assertEquals(SaleConstants.SALE_NUMBER_SEQUENCE_UNAVAILABLE, exception.getMessage());
-        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
-        verify(mongoTemplate).findAndModify(
-                queryCaptor.capture(),
-                any(UpdateDefinition.class),
-                any(FindAndModifyOptions.class),
+        assertEquals(43L, result);
+
+        ArgumentCaptor<Query> findOneCaptor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).findOne(findOneCaptor.capture(), eq(SaleDocument.class));
+        assertEquals(-1, findOneCaptor.getValue().getSortObject().get("saleNumber"));
+        assertEquals(1, findOneCaptor.getValue().getLimit());
+
+        ArgumentCaptor<Query> seedQueryCaptor = ArgumentCaptor.forClass(Query.class);
+        ArgumentCaptor<UpdateDefinition> seedUpdateCaptor = ArgumentCaptor.forClass(UpdateDefinition.class);
+        verify(mongoTemplate).upsert(
+                seedQueryCaptor.capture(),
+                seedUpdateCaptor.capture(),
                 eq(SaleNumberSequenceDocument.class),
                 eq(SaleNumberSequenceDocument.COLLECTION_NAME)
         );
-        assertEquals("2026-09-01|", queryCaptor.getValue().getQueryObject().get("_id"));
+        assertEquals("sale-number", seedQueryCaptor.getValue().getQueryObject().get("_id"));
+        assertEquals(
+                new Document("$setOnInsert", new Document("value", 42L)),
+                seedUpdateCaptor.getValue().getUpdateObject()
+        );
+    }
+
+    @Test
+    void nextSaleNumberSeedsZeroWhenNoSalesExist() {
+        stubSequenceExists(false);
+        when(mongoTemplate.findOne(any(Query.class), eq(SaleDocument.class))).thenReturn(null);
+        stubSequenceLookup(null);
+
+        assertThrows(IllegalStateException.class, () -> adapter.nextSaleNumber());
+
+        ArgumentCaptor<UpdateDefinition> seedUpdateCaptor = ArgumentCaptor.forClass(UpdateDefinition.class);
+        verify(mongoTemplate).upsert(
+                any(Query.class),
+                seedUpdateCaptor.capture(),
+                eq(SaleNumberSequenceDocument.class),
+                eq(SaleNumberSequenceDocument.COLLECTION_NAME)
+        );
+        assertEquals(
+                new Document("$setOnInsert", new Document("value", 0L)),
+                seedUpdateCaptor.getValue().getUpdateObject()
+        );
+    }
+
+    private void stubSequenceExists(boolean exists) {
+        when(mongoTemplate.exists(
+                any(Query.class),
+                eq(SaleNumberSequenceDocument.COLLECTION_NAME)
+        )).thenReturn(exists);
     }
 
     private void stubSequenceLookup(SaleNumberSequenceDocument sequence) {
