@@ -31,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -278,10 +279,14 @@ class ProductTransferServiceTest {
         ProductTransfer transfer = storedTransfer(item("product-1", 4, "unit-1"));
         when(companyService.resolveReadCompanyOid("company-1")).thenReturn(COMPANY_OID);
         when(productTransferRepository.findCursorPageNotDeleted(
-                eq(COMPANY_OID), eq(false), any(), any(), eq(11), eq(true)))
+                eq(COMPANY_OID),
+                eq(LocalDateTime.of(2026, 12, 18, 0, 1)),
+                eq(LocalDateTime.of(2026, 12, 18, 23, 59, 59)),
+                eq(false), any(), any(), eq(11), eq(true)))
                 .thenReturn(List.of(transfer));
 
         CursorPageResponse<ProductTransferResponse> page = productTransferService.getTransfersPage(
+                LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 18),
                 "company-1", "date", "desc", null, "next", 10);
 
         assertEquals(1, page.getContent().size());

@@ -27,9 +27,11 @@ import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.UnitOfMeasureConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
+import com.contatodo.shared.utils.DateUtils;
 import com.contatodo.shared.utils.PersistenceErrorTranslator;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -130,8 +132,12 @@ public class ProductTransferService {
      *
      * <p>Navigation is keyset based on the creation date: send back the
      * {@code nextCursor} or {@code previousCursor} of a response. Invalid
-     * parameters are rejected instead of silently falling back to defaults.</p>
+     * parameters are rejected instead of silently falling back to defaults.
+     * Transfers are filtered by creation date inside the requested range; a
+     * missing boundary defaults to the current day.</p>
      *
+     * @param startDate First day of the creation date range, or null for today.
+     * @param endDate Last day of the creation date range, or null for today.
      * @param requestedCompanyOid Company identifier supplied in the request.
      * @param sortBy Sort field, only {@code date} is allowed.
      * @param sortDirection Sort direction: {@code asc} or {@code desc}.
@@ -141,6 +147,8 @@ public class ProductTransferService {
      * @return Cursor page of product transfer responses.
      */
     public CursorPageResponse<ProductTransferResponse> getTransfersPage(
+            LocalDate startDate,
+            LocalDate endDate,
             String requestedCompanyOid,
             String sortBy,
             String sortDirection,
@@ -157,8 +165,14 @@ public class ProductTransferService {
         String cursorId = cursorParts != null ? cursorParts.id() : null;
 
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        LocalDate effectiveStartDate = startDate != null ? startDate : LocalDate.now();
+        LocalDate effectiveEndDate = endDate != null ? endDate : LocalDate.now();
+        LocalDateTime startDateTime = effectiveStartDate.atTime(0, 1);
+        LocalDateTime endDateTime = DateUtils.endOfDay(effectiveEndDate);
         List<ProductTransfer> fetched = productTransferRepository.findCursorPageNotDeleted(
                 companyOid,
+                startDateTime,
+                endDateTime,
                 ascending,
                 cursorDate,
                 cursorId,

@@ -1,7 +1,6 @@
 package com.contatodo.adapters.outbound.persistence.document;
 
 import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -57,7 +56,6 @@ public class ProductDocument {
     private List<ProductBranchDocument> branches;
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
-    @Version
     private Long version;
 
     public String getId() {

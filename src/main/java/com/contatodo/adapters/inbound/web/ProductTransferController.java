@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -62,6 +63,8 @@ public class ProductTransferController {
      * Navigation is keyset based: send back the {@code nextCursor} or
      * {@code previousCursor} of a response.</p>
      *
+     * @param startDate First day of the creation date range, inclusive. Defaults to today.
+     * @param endDate Last day of the creation date range, inclusive. Defaults to today.
      * @param companyOid Owning company, used when the session has no company claim.
      * @param sortBy Sort field: {@code date}.
      * @param sortDirection Sort direction: {@code asc} or {@code desc}.
@@ -72,6 +75,8 @@ public class ProductTransferController {
      */
     @GetMapping("/page")
     public ResponseEntity<ApiResponse<CursorPageResponse<ProductTransferResponse>>> getTransfersPage(
+            @RequestParam(required = false) LocalDate startDate,
+            @RequestParam(required = false) LocalDate endDate,
             @RequestParam(required = false) String companyOid,
             @RequestParam(defaultValue = ProductTransferConstants.TRANSFER_SORT_DATE) String sortBy,
             @RequestParam(defaultValue = ProductTransferConstants.TRANSFER_SORT_DIRECTION_DESC) String sortDirection,
@@ -79,7 +84,7 @@ public class ProductTransferController {
             @RequestParam(defaultValue = CursorConstants.DIRECTION_NEXT) String direction,
             @RequestParam(defaultValue = ProductTransferConstants.TRANSFER_PAGE_DEFAULT_SIZE) int size) {
         CursorPageResponse<ProductTransferResponse> transfers = productTransferService.getTransfersPage(
-                companyOid, sortBy, sortDirection, cursor, direction, size);
+                startDate, endDate, companyOid, sortBy, sortDirection, cursor, direction, size);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, transfers);
     }
 
