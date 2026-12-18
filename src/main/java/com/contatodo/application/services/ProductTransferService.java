@@ -362,8 +362,7 @@ public class ProductTransferService {
      * @return Active branches keyed by identifier.
      */
     private Map<String, Branch> loadActiveBranchesByOid(CompanyOid companyOid) {
-        return branchRepository.findAllNotDeletedByCompany(companyOid).stream()
-                .filter(branch -> Boolean.TRUE.equals(branch.getIsActive()))
+        return branchRepository.findActiveByCompany(companyOid).stream()
                 .collect(Collectors.toMap(Branch::getId, Function.identity(), (first, second) -> first));
     }
 
