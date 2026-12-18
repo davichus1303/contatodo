@@ -15,7 +15,6 @@ import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -112,14 +111,10 @@ class MongoPersistenceRoundTripTest {
     }
 
     @Test
-    void dailySaleNumbersAreConsecutivePerCompanyAndDate() {
-        CompanyOid companyOid = CompanyOid.of("company-counter");
-        LocalDate date = LocalDate.of(2026, 10, 15);
-
-        assertEquals(1L, saleRepository.nextDailySaleNumber(companyOid, date));
-        assertEquals(2L, saleRepository.nextDailySaleNumber(companyOid, date));
-        assertEquals(1L, saleRepository.nextDailySaleNumber(CompanyOid.of("other-counter"), date));
-        assertEquals(1L, saleRepository.nextDailySaleNumber(companyOid, date.plusDays(1)));
+    void saleNumbersAreConsecutiveAcrossCompaniesAndDates() {
+        assertEquals(1L, saleRepository.nextSaleNumber());
+        assertEquals(2L, saleRepository.nextSaleNumber());
+        assertEquals(3L, saleRepository.nextSaleNumber());
     }
 
     @Test

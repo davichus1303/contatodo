@@ -73,7 +73,7 @@ public final class Sale {
     /**
      * Places a new sale enforcing the profit invariant.
      *
-     * @param saleNumber Sequential daily sale number.
+     * @param saleNumber Sequential sale number.
      * @param products Product lines included in the sale.
      * @param userOid Selling user identifier.
      * @param notes Optional sale notes.
@@ -95,7 +95,7 @@ public final class Sale {
     /**
      * Places a new sale enforcing the profit invariant.
      *
-     * @param saleNumber Sequential daily sale number.
+     * @param saleNumber Sequential sale number.
      * @param products Product lines included in the sale.
      * @param userOid Selling user identifier.
      * @param notes Optional sale notes.

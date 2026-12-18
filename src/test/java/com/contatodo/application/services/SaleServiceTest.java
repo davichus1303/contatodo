@@ -117,7 +117,7 @@ class SaleServiceTest {
     @BeforeEach
     void setUp() {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
-        lenient().when(saleRepository.nextDailySaleNumber(any(), any())).thenReturn(1L);
+        lenient().when(saleRepository.nextSaleNumber()).thenReturn(1L);
         saleService = new SaleService(
                 saleRepository, expenseRepository, productRepository, dealRepository, userRepository,
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
@@ -695,13 +695,13 @@ class SaleServiceTest {
     }
 
     @Test
-    void createSaleUsesTheAtomicallyReservedDailyNumberWithoutReadingTheDay() {
+    void createSaleUsesTheAtomicallyReservedNumberWithoutReadingTheDay() {
         stubAuthenticatedContext();
         stubCompany(CompanyOid.of("company-1"));
         when(productRepository.findByIdAndCompany(CompanyOid.of("company-1"), "product-1"))
                 .thenReturn(Optional.of(productWithStock(5)));
         stubValidUnit();
-        when(saleRepository.nextDailySaleNumber(eq(CompanyOid.of("company-1")), any())).thenReturn(42L);
+        when(saleRepository.nextSaleNumber()).thenReturn(42L);
         when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(saleMapper.toResponse(any())).thenReturn(new SaleResponse());
 

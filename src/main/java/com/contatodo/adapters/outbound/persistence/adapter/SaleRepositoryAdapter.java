@@ -33,6 +33,8 @@ import java.util.regex.Pattern;
 @Repository
 public class SaleRepositoryAdapter implements SaleRepository {
 
+    private static final String SALE_NUMBER_SEQUENCE_ID = "sale-number";
+
     private final SaleMongoRepository saleMongoRepository;
     private final SalePersistenceMapper persistenceMapper;
     private final MongoTemplate mongoTemplate;
@@ -68,13 +70,16 @@ public class SaleRepositoryAdapter implements SaleRepository {
      * {@inheritDoc}
      */
     @Override
-    public long nextDailySaleNumber(CompanyOid companyOid, LocalDate date) {
-        Query query = Query.query(Criteria.where("_id").is(sequenceId(companyOid, date)));
+    public long nextSaleNumber() {
+        Query sequenceQuery = Query.query(Criteria.where("_id").is(SALE_NUMBER_SEQUENCE_ID));
+        if (!mongoTemplate.exists(sequenceQuery, SaleNumberSequenceDocument.COLLECTION_NAME)) {
+            seedSequenceFromHighestSaleNumber(sequenceQuery);
+        }
         Update update = new Update().inc("value", 1);
         FindAndModifyOptions options = FindAndModifyOptions.options().upsert(true).returnNew(true);
 
         SaleNumberSequenceDocument sequence = mongoTemplate.findAndModify(
-                query,
+                sequenceQuery,
                 update,
                 options,
                 SaleNumberSequenceDocument.class,
@@ -87,18 +92,26 @@ public class SaleRepositoryAdapter implements SaleRepository {
     }
 
     /**
-     * Builds the per-company, per-day counter identifier.
+     * Initializes the global counter with the highest sale number already
+     * stored, so numbering continues ascending over existing sales.
      *
-     * <p>Using the document identifier as the upsert key relies on MongoDB's
-     * unique {@code _id} index, so concurrent first reservations for the same
-     * company and date cannot create two counters.</p>
+     * <p>The value is written with {@code $setOnInsert}, so a concurrent seed
+     * or increment can never be overwritten.</p>
      *
-     * @param companyOid Owning company, {@code null} keeps sales without a company.
-     * @param date Date of the counter.
-     * @return Stable counter identifier.
+     * @param sequenceQuery Query matching the counter document.
      */
-    private String sequenceId(CompanyOid companyOid, LocalDate date) {
-        return date + "|" + (companyOid != null ? companyOid.value() : "");
+    private void seedSequenceFromHighestSaleNumber(Query sequenceQuery) {
+        SaleDocument highest = mongoTemplate.findOne(
+                new Query().with(Sort.by(Sort.Direction.DESC, "saleNumber")).limit(1),
+                SaleDocument.class
+        );
+        long seed = highest != null && highest.getSaleNumber() != null ? highest.getSaleNumber() : 0L;
+        mongoTemplate.upsert(
+                sequenceQuery,
+                new Update().setOnInsert("value", seed),
+                SaleNumberSequenceDocument.class,
+                SaleNumberSequenceDocument.COLLECTION_NAME
+        );
     }
 
     /**
