@@ -6,17 +6,20 @@ import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.mapper.CompanyMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.CompanyOidValidator;
 import com.contatodo.application.validators.CompanyValidator;
 import com.contatodo.domain.entities.Company;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.CompanyRepository;
 import com.contatodo.domain.repositories.RoleRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.CompanyConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
@@ -40,6 +43,7 @@ public class CompanyService {
     private final CompanyContextProvider companyContextProvider;
     private final CompanyOidValidator companyOidValidator;
     private final RoleRepository roleRepository;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a company service.
@@ -52,6 +56,7 @@ public class CompanyService {
      * @param companyContextProvider Company context provider.
      * @param companyOidValidator Company identifier validator.
      * @param roleRepository Role repository used to seed default roles.
+     * @param modulePermissionChecker Module permission checker.
      */
     public CompanyService(
             CompanyRepository companyRepository,
@@ -61,7 +66,8 @@ public class CompanyService {
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyContextProvider companyContextProvider,
             CompanyOidValidator companyOidValidator,
-            RoleRepository roleRepository
+            RoleRepository roleRepository,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
@@ -71,6 +77,7 @@ public class CompanyService {
         this.companyContextProvider = companyContextProvider;
         this.companyOidValidator = companyOidValidator;
         this.roleRepository = roleRepository;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -83,6 +90,7 @@ public class CompanyService {
      * @return Created company responses with their resolved contact data.
      */
     public List<CompanyResponse> createCompanies(CreateCompaniesRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.CREATE);
         companyValidator.validateCreateRequest(request);
 
         String createdBy = authenticatedUserProvider.getCurrentUserOid();
@@ -104,6 +112,7 @@ public class CompanyService {
      * @return Updated company response with its resolved contact data.
      */
     public CompanyResponse updateCompany(String id, UpdateCompanyRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.UPDATE);
         companyValidator.validateUpdateRequest(request);
 
         Company company = requireExistingCompany(id);
@@ -123,6 +132,7 @@ public class CompanyService {
      * @param id Company identifier.
      */
     public void deleteCompany(String id) {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.DELETE);
         Company company = requireExistingCompany(id);
 
         companyRepository.save(company.markDeleted());
@@ -138,6 +148,7 @@ public class CompanyService {
      * @return List of company responses.
      */
     public List<CompanyResponse> getCompanies() {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.VIEW);
         List<Company> companies = companyRepository.findAllNotDeleted();
         return companyMapper.toResponseList(companies, resolveContacts(companies));
     }
@@ -153,6 +164,7 @@ public class CompanyService {
      * @return List of active, non-deleted company responses.
      */
     public List<CompanyResponse> getActiveCompanies() {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.VIEW);
         List<Company> companies = companyRepository.findAllActiveNotDeleted();
         return companyMapper.toResponseList(companies, resolveContacts(companies));
     }
