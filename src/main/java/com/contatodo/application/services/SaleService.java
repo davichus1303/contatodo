@@ -15,6 +15,7 @@ import com.contatodo.application.mapper.DealMapper;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Deal;
@@ -26,6 +27,7 @@ import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.model.Money;
 import com.contatodo.domain.repositories.DealRepository;
 import com.contatodo.domain.repositories.ExpenseRepository;
@@ -34,6 +36,7 @@ import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.CursorConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.ResponseConstants;
@@ -75,6 +78,7 @@ public class SaleService {
     private final CompanyService companyService;
     private final CompanyContextProvider companyContextProvider;
     private final ReadThroughCache readThroughCache;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a sale service.
@@ -94,6 +98,7 @@ public class SaleService {
      * @param companyService Company service used to resolve the owning company.
      * @param companyContextProvider Session context provider used to validate the sale branch.
      * @param readThroughCache Cache used by the paginated reads and the summary.
+     * @param modulePermissionChecker Module permission checker.
      */
     public SaleService(
             SaleRepository saleRepository,
@@ -110,7 +115,8 @@ public class SaleService {
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyService companyService,
             CompanyContextProvider companyContextProvider,
-            ReadThroughCache readThroughCache
+            ReadThroughCache readThroughCache,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.saleRepository = saleRepository;
         this.expenseRepository = expenseRepository;
@@ -127,6 +133,7 @@ public class SaleService {
         this.companyService = companyService;
         this.companyContextProvider = companyContextProvider;
         this.readThroughCache = readThroughCache;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -163,6 +170,7 @@ public class SaleService {
      * @throws ResourceNotFoundException when no company can be resolved, a product is missing from it or the user does not exist.
      */
     public SaleResponse createSale(CreateSaleRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.CREATE);
         saleValidator.validateCreateRequest(request);
 
         String userOid = authenticatedUserProvider.getCurrentUserOid();
@@ -255,6 +263,7 @@ public class SaleService {
      * @return List of sale responses.
      */
     public List<SaleResponse> getTodaySales(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDate today = LocalDate.now();
         List<Sale> sales = saleRepository.findBySaleDate(companyOid, today);
@@ -273,6 +282,7 @@ public class SaleService {
      * @return List of sale responses.
      */
     public List<SaleResponse> getSalesByDateRange(String requestedCompanyOid, LocalDate startDate, LocalDate endDate) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
@@ -316,6 +326,7 @@ public class SaleService {
             String direction,
             int size
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         String normalizedDirection = CursorCodec.normalizeDirection(direction);
         validateHistoryPageParams(size, sortBy, sortDirection, normalizedDirection);
         String normalizedSortBy = normalizeHistorySortBy(sortBy);
@@ -481,6 +492,7 @@ public class SaleService {
             LocalDate startDate,
             LocalDate endDate
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);

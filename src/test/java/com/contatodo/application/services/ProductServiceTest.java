@@ -8,6 +8,7 @@ import com.contatodo.application.dto.request.UpdateProductRequest;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.mapper.ProductMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Branch;
@@ -83,6 +84,9 @@ class ProductServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private ProductService productService;
 
     @BeforeEach
@@ -91,7 +95,7 @@ class ProductServiceTest {
         productService = new ProductService(
                 productRepository, userRepository, unitOfMeasureRepository, branchRepository, unitOfMeasureValidator,
                 productValidator, productMapper, authenticatedUserProvider, companyService,
-                new ReadThroughCache(new ConcurrentMapCacheManager())
+                new ReadThroughCache(new ConcurrentMapCacheManager()), modulePermissionChecker
         );
     }
 

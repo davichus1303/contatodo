@@ -10,18 +10,21 @@ import com.contatodo.application.dto.response.PageResponse;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.mapper.ProductMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.model.PageResult;
 import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
@@ -54,6 +57,7 @@ public class ProductService {
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
     private final ReadThroughCache readThroughCache;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a product service.
@@ -68,6 +72,7 @@ public class ProductService {
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
      * @param readThroughCache Cache used by the paginated reads.
+     * @param modulePermissionChecker Module permission checker.
      */
     public ProductService(
             ProductRepository productRepository,
@@ -79,7 +84,8 @@ public class ProductService {
             ProductMapper productMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyService companyService,
-            ReadThroughCache readThroughCache
+            ReadThroughCache readThroughCache,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.productRepository = productRepository;
         this.userRepository = userRepository;
@@ -91,6 +97,7 @@ public class ProductService {
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
         this.readThroughCache = readThroughCache;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -100,6 +107,8 @@ public class ProductService {
      * @return Created product response.
      */
     public ProductResponse createProduct(CreateProductRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.CREATE);
+
         productValidator.validateCreateRequest(request);
 
         String userEmail = authenticatedUserProvider.getCurrentUserEmail();
@@ -127,6 +136,8 @@ public class ProductService {
      * @return Updated product response.
      */
     public ProductResponse updateProduct(String id, UpdateProductRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.UPDATE);
+
         productValidator.validateUpdateRequest(request);
 
         Product product = productRepository.findById(id)
@@ -153,6 +164,8 @@ public class ProductService {
      * @return List of product responses.
      */
     public List<ProductResponse> getAllProducts(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
+
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         return productMapper.toResponseList(productRepository.findAll(companyOid));
     }
@@ -183,6 +196,8 @@ public class ProductService {
             int page,
             int size
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
+
         validatePageParams(page, size, sortBy, sortDirection);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         boolean ascending = !ProductConstants.PRODUCT_SORT_DIRECTION_DESC.equalsIgnoreCase(sortDirection);
@@ -298,6 +313,8 @@ public class ProductService {
      * @return Product response.
      */
     public ProductResponse getProductByCode(String requestedCompanyOid, String code) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
+
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         Product product = productRepository.findByCode(companyOid, code)
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
@@ -312,6 +329,8 @@ public class ProductService {
      * @return Product response.
      */
     public ProductResponse getProductByBarcode(String requestedCompanyOid, String barcode) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
+
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         String normalizedBarcode = normalizeBarcode(barcode);
         Optional<Product> product = normalizedBarcode == null
@@ -331,6 +350,8 @@ public class ProductService {
      * @return List of product responses.
      */
     public List<ProductResponse> getProductsByName(String requestedCompanyOid, String name, Integer limit) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
+
         validateNameSearchLimit(limit);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         return productMapper.toResponseList(productRepository.findByName(companyOid, name, limit));
@@ -359,6 +380,8 @@ public class ProductService {
      * @return List of product responses.
      */
     public List<ProductResponse> getAvailableProducts(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
+
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<Product> products = productRepository.findByStockGreaterThan(companyOid, 0);
         return productMapper.toResponseListWithUnitOfMeasureDetails(
