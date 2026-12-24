@@ -30,6 +30,9 @@ public class DealValidator {
     /**
      * Validates the payload required to create a deal.
      *
+     * <p>The company identifier is optional here: when the request omits it,
+     * the service resolves the owning company from the session token.</p>
+     *
      * @param request Create deal request.
      * @throws InvalidRequestException when required data is missing or invalid.
      */
@@ -37,8 +40,7 @@ public class DealValidator {
         if (request == null) {
             throw new InvalidRequestException(
                     ResponseConstants.VALIDATION_ERROR_MESSAGE,
-                    List.of(DealConstants.COMPANY_OID_REQUIRED,
-                            DealConstants.PRODUCT_OID_REQUIRED,
+                    List.of(DealConstants.PRODUCT_OID_REQUIRED,
                             DealConstants.UNIT_OF_MEASURE_OID_REQUIRED,
                             DealConstants.PRICE_REQUIRED,
                             DealConstants.QUANTITY_REQUIRED)
@@ -46,7 +48,6 @@ public class DealValidator {
         }
 
         List<String> errors = fieldValidator.createErrorList();
-        validateRequiredString(request.getCompanyOid(), DealConstants.COMPANY_OID_REQUIRED, errors);
         validateRequiredString(request.getProductOid(), DealConstants.PRODUCT_OID_REQUIRED, errors);
         validateRequiredString(request.getUnitOfMeasureOid(), DealConstants.UNIT_OF_MEASURE_OID_REQUIRED, errors);
 

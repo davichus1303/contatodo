@@ -35,12 +35,19 @@ class DealValidatorTest {
 
         assertEquals(ResponseConstants.VALIDATION_ERROR_MESSAGE, exception.getMessage());
         assertEquals(List.of(
-                DealConstants.COMPANY_OID_REQUIRED,
                 DealConstants.PRODUCT_OID_REQUIRED,
                 DealConstants.UNIT_OF_MEASURE_OID_REQUIRED,
                 DealConstants.PRICE_REQUIRED,
                 DealConstants.QUANTITY_REQUIRED
         ), exception.getDetails());
+    }
+
+    @Test
+    void acceptsACreateRequestWithoutCompanyOid() {
+        CreateDealRequest request = validCreateRequest();
+        request.setCompanyOid(null);
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
     }
 
     @Test
