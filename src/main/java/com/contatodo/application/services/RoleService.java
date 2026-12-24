@@ -6,11 +6,14 @@ import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.application.mapper.RoleMapper;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.RoleRepository;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.RoleConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -27,6 +30,7 @@ public class RoleService {
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
     private final CompanyContextProvider companyContextProvider;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a role service.
@@ -36,19 +40,22 @@ public class RoleService {
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
      * @param companyContextProvider Company context provider.
+     * @param modulePermissionChecker Module permission checker.
      */
     public RoleService(
             RoleRepository roleRepository,
             RoleMapper roleMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyService companyService,
-            CompanyContextProvider companyContextProvider
+            CompanyContextProvider companyContextProvider,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.roleRepository = roleRepository;
         this.roleMapper = roleMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
         this.companyContextProvider = companyContextProvider;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -58,6 +65,7 @@ public class RoleService {
      * @return Created role response.
      */
     public RoleResponse createRole(CreateRoleRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.CREATE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
         String userOid = authenticatedUserProvider.getCurrentUserOid();
 
@@ -74,6 +82,7 @@ public class RoleService {
      * @return List of role responses.
      */
     public List<RoleResponse> getRoles(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<Role> roles = roleRepository.findAllNotDeletedByCompanyOrGlobal(companyOid);
         return roleMapper.toResponseList(roles);
@@ -88,6 +97,7 @@ public class RoleService {
      * @param request Update role request.
      */
     public void updateRole(String id, UpdateRoleRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.UPDATE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
         Optional<Role> roleOptional = roleRepository.findByIdAndCompanyOrGlobal(id, companyOid);
         if (roleOptional.isEmpty()) {
@@ -113,6 +123,7 @@ public class RoleService {
      * @param requestedCompanyOid Company identifier supplied in the request.
      */
     public void deleteRole(String id, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.DELETE);
         Role role = findDeletableRole(id, requestedCompanyOid);
 
         if (role.getIsDeleted()) {

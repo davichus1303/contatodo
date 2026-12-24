@@ -4,6 +4,7 @@ import com.contatodo.application.dto.request.CreateUnitOfMeasureRequest;
 import com.contatodo.application.dto.request.UpdateUnitOfMeasureRequest;
 import com.contatodo.application.dto.response.UnitOfMeasureResponse;
 import com.contatodo.application.mapper.UnitOfMeasureMapper;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
@@ -47,12 +48,15 @@ class UnitOfMeasureServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private UnitOfMeasureService unitOfMeasureService;
 
     @BeforeEach
     void setUp() {
         unitOfMeasureService = new UnitOfMeasureService(
-                unitOfMeasureRepository, unitOfMeasureMapper, companyService
+                unitOfMeasureRepository, unitOfMeasureMapper, companyService, modulePermissionChecker
         );
     }
 

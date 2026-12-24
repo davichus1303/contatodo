@@ -6,6 +6,7 @@ import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.application.mapper.RoleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.RoleRepository;
@@ -50,13 +51,16 @@ class RoleServiceTest {
     @Mock
     private CompanyContextProvider companyContextProvider;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private RoleService roleService;
 
     @BeforeEach
     void setUp() {
         roleService = new RoleService(
                 roleRepository, roleMapper, authenticatedUserProvider,
-                companyService, companyContextProvider
+                companyService, companyContextProvider, modulePermissionChecker
         );
     }
 
