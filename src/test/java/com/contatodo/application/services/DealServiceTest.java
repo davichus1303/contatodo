@@ -4,6 +4,7 @@ import com.contatodo.application.dto.request.CreateDealRequest;
 import com.contatodo.application.dto.request.UpdateDealRequest;
 import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.mapper.DealMapper;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.DealValidator;
 import com.contatodo.shared.validators.FieldValidator;
 import com.contatodo.domain.entities.Deal;
@@ -44,6 +45,9 @@ class DealServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private DealService dealService;
 
     @BeforeEach
@@ -53,7 +57,8 @@ class DealServiceTest {
                 new DealMapper(),
                 companyService,
                 new ConcurrentMapCacheManager(),
-                new DealValidator(new FieldValidator())
+                new DealValidator(new FieldValidator()),
+                modulePermissionChecker
         );
     }
 

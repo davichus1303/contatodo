@@ -389,7 +389,7 @@ class AcquisitionServiceTest {
         acquisitionService.registerAcquisition(request);
 
         ArgumentCaptor<CreateExpenseRequest> captor = ArgumentCaptor.forClass(CreateExpenseRequest.class);
-        verify(expenseService).createExpense(captor.capture());
+        verify(expenseService).registerExpense(captor.capture());
         assertEquals("uom-1", captor.getValue().getUnitOfMeasure());
         assertEquals("company-1", captor.getValue().getCompanyOid());
     }
@@ -423,7 +423,7 @@ class AcquisitionServiceTest {
 
         assertTrue(exception.getDetails().contains("Unit of measure not found: uom-missing"));
         verify(acquisitionRepository, never()).save(any());
-        verify(expenseService, never()).createExpense(any());
+        verify(expenseService, never()).registerExpense(any());
     }
 
     @Test

@@ -6,11 +6,14 @@ import com.contatodo.application.dto.request.TotalExpensesRequest;
 import com.contatodo.application.dto.response.ExpenseResponse;
 import com.contatodo.application.dto.response.TotalExpensesResponse;
 import com.contatodo.application.mapper.ExpenseMapper;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ExpenseValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Expense;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.shared.constants.ExpenseConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.constants.ValidationConstants;
 import com.contatodo.domain.model.Money;
@@ -37,6 +40,7 @@ public class ExpenseService {
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
     private final ReadThroughCache readThroughCache;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates an expense service.
@@ -48,6 +52,7 @@ public class ExpenseService {
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
      * @param readThroughCache Cache invalidated by the writes.
+     * @param modulePermissionChecker Module permission checker.
      */
     public ExpenseService(
             ExpenseRepository expenseRepository,
@@ -56,7 +61,8 @@ public class ExpenseService {
             ExpenseMapper expenseMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyService companyService,
-            ReadThroughCache readThroughCache
+            ReadThroughCache readThroughCache,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.expenseRepository = expenseRepository;
         this.expenseValidator = expenseValidator;
@@ -65,6 +71,7 @@ public class ExpenseService {
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
         this.readThroughCache = readThroughCache;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -74,6 +81,22 @@ public class ExpenseService {
      * @return Created expense response.
      */
     public ExpenseResponse createExpense(CreateExpenseRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.EXPENSES_LINK, ModulePermissionAction.CREATE);
+        return registerExpense(request);
+    }
+
+    /**
+     * Persists an expense without checking module permissions.
+     *
+     * <p>Intended for internal service-to-service calls whose caller has
+     * already enforced permissions for its own module (for example,
+     * {@link AcquisitionService} when registering a non-inventory-affecting
+     * acquisition).</p>
+     *
+     * @param request Create expense request.
+     * @return Created expense response.
+     */
+    ExpenseResponse registerExpense(CreateExpenseRequest request) {
         expenseValidator.validateCreateRequest(request);
 
         String userOid = authenticatedUserProvider.getCurrentUserOid();
@@ -112,6 +135,7 @@ public class ExpenseService {
      * @return List of expense responses.
      */
     public List<ExpenseResponse> getExpenses() {
+        modulePermissionChecker.requirePermission(ModuleConstants.EXPENSES_LINK, ModulePermissionAction.VIEW);
         List<Expense> expenses = expenseRepository.findActiveAndNotDeletedOrderByCreatedDateDesc();
         return expenseMapper.toResponseList(expenses);
     }
@@ -124,6 +148,7 @@ public class ExpenseService {
      * @throws InvalidDateRangeException If the date range is invalid (startDate > endDate).
      */
     public TotalExpensesResponse getTotalExpensesByDateRange(TotalExpensesRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.EXPENSES_LINK, ModulePermissionAction.VIEW);
         // Normalize dates
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern(ExpenseConstants.DATE_TIME_FORMAT);
         

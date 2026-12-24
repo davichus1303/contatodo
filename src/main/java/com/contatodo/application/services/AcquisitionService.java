@@ -490,7 +490,7 @@ public class AcquisitionService {
         expenseRequest.setCurrency(ExpenseConstants.DEFAULT_CURRENCY);
         expenseRequest.setExpenseDate(formatIso(savedAcquisition.getAcquisitionDate()));
 
-        expenseService.createExpense(expenseRequest);
+        expenseService.registerExpense(expenseRequest);
 
         return acquisitionMapper.toResponse(savedAcquisition, request.getProductName(), acquisitionType.getName());
     }
