@@ -112,8 +112,9 @@ public class ProductController {
     @GetMapping("/code/{code}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByCode(
             @PathVariable String code,
-            @RequestParam(required = false) String companyOid) {
-        ProductResponse product = productService.getProductByCode(companyOid, code);
+            @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String branchOid) {
+        ProductResponse product = productService.getProductByCode(companyOid, branchOid, code);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, product);
     }
 
@@ -126,8 +127,9 @@ public class ProductController {
     @GetMapping("/barcode/{barcode}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByBarcode(
             @PathVariable String barcode,
-            @RequestParam(required = false) String companyOid) {
-        ProductResponse product = productService.getProductByBarcode(companyOid, barcode);
+            @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String branchOid) {
+        ProductResponse product = productService.getProductByBarcode(companyOid, branchOid, barcode);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, product);
     }
 
@@ -142,8 +144,9 @@ public class ProductController {
     public ResponseEntity<ApiResponse<List<ProductResponse>>> getProductsByName(
             @PathVariable String name,
             @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String branchOid,
             @RequestParam(required = false) Integer limit) {
-        List<ProductResponse> products = productService.getProductsByName(companyOid, name, limit);
+        List<ProductResponse> products = productService.getProductsByName(companyOid, branchOid, name, limit);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, products);
     }
 

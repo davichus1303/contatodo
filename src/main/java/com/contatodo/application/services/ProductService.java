@@ -10,6 +10,7 @@ import com.contatodo.application.dto.response.PageResponse;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.mapper.ProductMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.CompanyContextProvider;
 import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
@@ -55,6 +56,7 @@ public class ProductService {
     private final ProductValidator productValidator;
     private final ProductMapper productMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
+    private final CompanyContextProvider companyContextProvider;
     private final CompanyService companyService;
     private final ReadThroughCache readThroughCache;
     private final ModulePermissionChecker modulePermissionChecker;
@@ -70,6 +72,7 @@ public class ProductService {
      * @param productValidator Product validator.
      * @param productMapper Product mapper.
      * @param authenticatedUserProvider Authenticated user provider.
+     * @param companyContextProvider Company context provider used to resolve the session branch.
      * @param companyService Company service used to resolve the owning company.
      * @param readThroughCache Cache used by the paginated reads.
      * @param modulePermissionChecker Module permission checker.
@@ -83,6 +86,7 @@ public class ProductService {
             ProductValidator productValidator,
             ProductMapper productMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
+            CompanyContextProvider companyContextProvider,
             CompanyService companyService,
             ReadThroughCache readThroughCache,
             ModulePermissionChecker modulePermissionChecker
@@ -95,6 +99,7 @@ public class ProductService {
         this.productValidator = productValidator;
         this.productMapper = productMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
+        this.companyContextProvider = companyContextProvider;
         this.companyService = companyService;
         this.readThroughCache = readThroughCache;
         this.modulePermissionChecker = modulePermissionChecker;
@@ -309,14 +314,16 @@ public class ProductService {
     /**
      * Retrieves a product by code.
      *
+     * @param requestedCompanyOid Company requested by the caller, may be null.
+     * @param requestedBranchOid Branch requested by the caller, may be null.
      * @param code Product code.
      * @return Product response.
      */
-    public ProductResponse getProductByCode(String requestedCompanyOid, String code) {
+    public ProductResponse getProductByCode(String requestedCompanyOid, String requestedBranchOid, String code) {
         modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
 
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        Product product = productRepository.findByCode(companyOid, code)
+        Product product = productRepository.findByCode(companyOid, code, resolveBranchFilter(requestedBranchOid))
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
         return productMapper.toResponse(product);
     }
@@ -325,17 +332,18 @@ public class ProductService {
      * Retrieves a product by barcode.
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
+     * @param requestedBranchOid Branch requested by the caller, may be null.
      * @param barcode Manufacturer barcode.
      * @return Product response.
      */
-    public ProductResponse getProductByBarcode(String requestedCompanyOid, String barcode) {
+    public ProductResponse getProductByBarcode(String requestedCompanyOid, String requestedBranchOid, String barcode) {
         modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
 
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         String normalizedBarcode = normalizeBarcode(barcode);
         Optional<Product> product = normalizedBarcode == null
                 ? Optional.empty()
-                : productRepository.findByBarcode(companyOid, normalizedBarcode);
+                : productRepository.findByBarcode(companyOid, normalizedBarcode, resolveBranchFilter(requestedBranchOid));
         return product
                 .map(productMapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
@@ -345,16 +353,36 @@ public class ProductService {
      * Retrieves products by name.
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
+     * @param requestedBranchOid Branch requested by the caller, may be null.
      * @param name Product name.
      * @param limit Maximum number of results, {@code null} returns every match.
      * @return List of product responses.
      */
-    public List<ProductResponse> getProductsByName(String requestedCompanyOid, String name, Integer limit) {
+    public List<ProductResponse> getProductsByName(
+            String requestedCompanyOid, String requestedBranchOid, String name, Integer limit) {
         modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
 
         validateNameSearchLimit(limit);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        return productMapper.toResponseList(productRepository.findByName(companyOid, name, limit));
+        return productMapper.toResponseList(
+                productRepository.findByName(companyOid, name, limit, resolveBranchFilter(requestedBranchOid)));
+    }
+
+    /**
+     * Resolves the branch that scopes product availability.
+     *
+     * <p>The branch supplied in the request wins; when it is absent the branch
+     * carried by the session token is used. With neither source the search is
+     * not branch-filtered.</p>
+     *
+     * @param requestedBranchOid Branch identifier supplied in the request, may be null or blank.
+     * @return Branch identifier to filter by, or {@code null} for no filter.
+     */
+    private String resolveBranchFilter(String requestedBranchOid) {
+        if (requestedBranchOid != null && !requestedBranchOid.isBlank()) {
+            return requestedBranchOid;
+        }
+        return companyContextProvider.currentBranchOid().orElse(null);
     }
 
     /**
@@ -443,7 +471,7 @@ public class ProductService {
         if (normalizedBarcode == null) {
             return;
         }
-        boolean usedByAnotherProduct = productRepository.findByBarcode(companyOid, normalizedBarcode)
+        boolean usedByAnotherProduct = productRepository.findByBarcode(companyOid, normalizedBarcode, null)
                 .filter(product -> currentProductId == null || !currentProductId.equals(product.getId()))
                 .isPresent();
         if (usedByAnotherProduct) {

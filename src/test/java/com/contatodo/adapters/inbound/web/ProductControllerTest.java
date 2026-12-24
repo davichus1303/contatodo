@@ -86,9 +86,12 @@ class ProductControllerTest {
 
     @Test
     void getProductByCodeReturnsOk() throws Exception {
-        when(productService.getProductByCode(any(), eq("1"))).thenReturn(productResponse());
+        when(productService.getProductByCode(any(), eq("b1"), eq("1"))).thenReturn(productResponse());
 
-        mockMvc.perform(get("/products/code/1").param("companyOid", "c1").accept(MediaType.APPLICATION_JSON))
+        mockMvc.perform(get("/products/code/1")
+                        .param("companyOid", "c1")
+                        .param("branchOid", "b1")
+                        .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("1"));
     }
@@ -97,10 +100,11 @@ class ProductControllerTest {
     void getProductByBarcodeReturnsOk() throws Exception {
         ProductResponse response = productResponse();
         response.setBarcode("7501234567890");
-        when(productService.getProductByBarcode(any(), eq("7501234567890"))).thenReturn(response);
+        when(productService.getProductByBarcode(any(), eq("b1"), eq("7501234567890"))).thenReturn(response);
 
         mockMvc.perform(get("/products/barcode/7501234567890")
                         .param("companyOid", "c1")
+                        .param("branchOid", "b1")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.barcode").value("7501234567890"));
