@@ -92,18 +92,20 @@ public interface ProductRepository {
      *
      * @param companyOid Owning company, {@code null} keeps products without a company.
      * @param code Product code.
+     * @param branchOid Branch to scope the stock check to, {@code null} or blank disables the filter.
      * @return Optional product.
      */
-    Optional<Product> findByCode(CompanyOid companyOid, String code);
+    Optional<Product> findByCode(CompanyOid companyOid, String code, String branchOid);
 
     /**
      * Finds a product by barcode for the given company.
      *
      * @param companyOid Owning company, {@code null} keeps products without a company.
      * @param barcode Manufacturer barcode.
+     * @param branchOid Branch to scope the stock check to, {@code null} or blank disables the filter.
      * @return Optional product.
      */
-    Optional<Product> findByBarcode(CompanyOid companyOid, String barcode);
+    Optional<Product> findByBarcode(CompanyOid companyOid, String barcode, String branchOid);
 
     /**
      * Finds products by name for the given company.
@@ -112,9 +114,10 @@ public interface ProductRepository {
      * @param name Product name.
      * @param limit Maximum number of results, {@code null} or a value lower than 1
      *              returns every match.
+     * @param branchOid Branch to scope the stock check to, {@code null} or blank disables the filter.
      * @return List of products.
      */
-    List<Product> findByName(CompanyOid companyOid, String name, Integer limit);
+    List<Product> findByName(CompanyOid companyOid, String name, Integer limit, String branchOid);
 
     /**
      * Finds the product with the highest code.

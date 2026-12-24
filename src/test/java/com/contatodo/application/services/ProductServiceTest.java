@@ -8,6 +8,7 @@ import com.contatodo.application.dto.request.UpdateProductRequest;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.mapper.ProductMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.CompanyContextProvider;
 import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
@@ -82,6 +83,9 @@ class ProductServiceTest {
     private AuthenticatedUserProvider authenticatedUserProvider;
 
     @Mock
+    private CompanyContextProvider companyContextProvider;
+
+    @Mock
     private CompanyService companyService;
 
     @Mock
@@ -94,7 +98,7 @@ class ProductServiceTest {
         unitOfMeasureValidator = new UnitOfMeasureValidator(unitOfMeasureRepository);
         productService = new ProductService(
                 productRepository, userRepository, unitOfMeasureRepository, branchRepository, unitOfMeasureValidator,
-                productValidator, productMapper, authenticatedUserProvider, companyService,
+                productValidator, productMapper, authenticatedUserProvider, companyContextProvider, companyService,
                 new ReadThroughCache(new ConcurrentMapCacheManager()), modulePermissionChecker
         );
     }
@@ -302,25 +306,27 @@ class ProductServiceTest {
                 .byUserOid("user-1")
                 .build();
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
-        when(productRepository.findByCode(eq(CompanyOid.of("resolved-company")), eq("42"))).thenReturn(Optional.of(product));
+        when(productRepository.findByCode(eq(CompanyOid.of("resolved-company")), eq("42"), isNull()))
+                .thenReturn(Optional.of(product));
         when(productMapper.toResponse(product)).thenReturn(new com.contatodo.application.dto.response.ProductResponse());
 
-        productService.getProductByCode("param-company", "42");
+        productService.getProductByCode("param-company", null, "42");
 
         verify(companyService).resolveReadCompanyOid("param-company");
-        verify(productRepository).findByCode(eq(CompanyOid.of("resolved-company")), eq("42"));
-        verify(productRepository, never()).findByCode(eq(CompanyOid.of("param-company")), any());
+        verify(productRepository).findByCode(eq(CompanyOid.of("resolved-company")), eq("42"), isNull());
+        verify(productRepository, never()).findByCode(eq(CompanyOid.of("param-company")), any(), any());
         verify(productMapper).toResponse(product);
     }
 
     @Test
     void getProductByUnknownCodeThrowsNotFound() {
         when(companyService.resolveReadCompanyOid(any())).thenReturn(CompanyOid.of("claim-company"));
-        when(productRepository.findByCode(eq(CompanyOid.of("claim-company")), eq("999"))).thenReturn(Optional.empty());
+        when(productRepository.findByCode(eq(CompanyOid.of("claim-company")), eq("999"), isNull()))
+                .thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(
                 ResourceNotFoundException.class,
-                () -> productService.getProductByCode("param-company", "999")
+                () -> productService.getProductByCode("param-company", null, "999")
         );
         assertEquals(ProductConstants.PRODUCT_NOT_FOUND, exception.getMessage());
     }
@@ -469,44 +475,86 @@ class ProductServiceTest {
     @Test
     void getProductsByNameDelegatesCompanyResolutionAndQueriesWithTheResult() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
-        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull()))
+        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), isNull()))
                 .thenReturn(java.util.List.of());
         when(productMapper.toResponseList(any())).thenReturn(java.util.List.of());
 
-        productService.getProductsByName("param-company", "Cafe", null);
+        productService.getProductsByName("param-company", null, "Cafe", null);
 
         verify(companyService).resolveReadCompanyOid("param-company");
-        verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull());
+        verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), isNull());
     }
 
     @Test
     void getProductsByNamePassesTheLimitToTheRepository() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
-        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), eq(3)))
+        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), eq(3), isNull()))
                 .thenReturn(java.util.List.of());
         when(productMapper.toResponseList(any())).thenReturn(java.util.List.of());
 
-        productService.getProductsByName("param-company", "Cafe", 3);
+        productService.getProductsByName("param-company", null, "Cafe", 3);
 
-        verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), eq(3));
+        verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), eq(3), isNull());
+    }
+
+    @Test
+    void getProductsByNamePrefersTheRequestedBranchOverTheSessionOne() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
+        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), eq("requested-branch")))
+                .thenReturn(java.util.List.of());
+        when(productMapper.toResponseList(any())).thenReturn(java.util.List.of());
+
+        productService.getProductsByName("param-company", "requested-branch", "Cafe", null);
+
+        verify(productRepository).findByName(
+                eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), eq("requested-branch"));
+        verify(companyContextProvider, never()).currentBranchOid();
+    }
+
+    @Test
+    void getProductsByNameFallsBackToTheSessionBranchWhenTheRequestHasNone() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
+        when(companyContextProvider.currentBranchOid()).thenReturn(Optional.of("session-branch"));
+        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), eq("session-branch")))
+                .thenReturn(java.util.List.of());
+        when(productMapper.toResponseList(any())).thenReturn(java.util.List.of());
+
+        productService.getProductsByName("param-company", null, "Cafe", null);
+
+        verify(productRepository).findByName(
+                eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), eq("session-branch"));
+    }
+
+    @Test
+    void getProductsByNameAppliesNoBranchFilterWhenNeitherSourceProvidesOne() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
+        when(companyContextProvider.currentBranchOid()).thenReturn(Optional.empty());
+        when(productRepository.findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), isNull()))
+                .thenReturn(java.util.List.of());
+        when(productMapper.toResponseList(any())).thenReturn(java.util.List.of());
+
+        productService.getProductsByName("param-company", "  ", "Cafe", null);
+
+        verify(productRepository).findByName(
+                eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), isNull());
     }
 
     @Test
     void getProductsByNameRejectsLimitsOutOfRange() {
         InvalidRequestException exception = assertThrows(
                 InvalidRequestException.class,
-                () -> productService.getProductsByName(null, "Cafe", 0)
+                () -> productService.getProductsByName(null, null, "Cafe", 0)
         );
         assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_NAME_SEARCH_LIMIT_INVALID));
 
         InvalidRequestException tooLarge = assertThrows(
                 InvalidRequestException.class,
                 () -> productService.getProductsByName(
-                        null, "Cafe", ProductConstants.PRODUCT_NAME_SEARCH_MAX_LIMIT + 1)
+                        null, null, "Cafe", ProductConstants.PRODUCT_NAME_SEARCH_MAX_LIMIT + 1)
         );
         assertTrue(tooLarge.getDetails().contains(ProductConstants.PRODUCT_NAME_SEARCH_LIMIT_INVALID));
 
-        verify(productRepository, never()).findByName(any(), any(), any());
+        verify(productRepository, never()).findByName(any(), any(), any(), any());
     }
 
     @Test
@@ -598,25 +646,26 @@ class ProductServiceTest {
                 .barcode("7501234567890")
                 .build();
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
-        when(productRepository.findByBarcode(CompanyOid.of("resolved-company"), "7501234567890"))
+        when(productRepository.findByBarcode(eq(CompanyOid.of("resolved-company")), eq("7501234567890"), isNull()))
                 .thenReturn(Optional.of(product));
         when(productMapper.toResponse(product)).thenReturn(new ProductResponse());
 
-        productService.getProductByBarcode("param-company", " 7501234567890 ");
+        productService.getProductByBarcode("param-company", null, " 7501234567890 ");
 
         verify(companyService).resolveReadCompanyOid("param-company");
-        verify(productRepository).findByBarcode(CompanyOid.of("resolved-company"), "7501234567890");
+        verify(productRepository).findByBarcode(eq(CompanyOid.of("resolved-company")), eq("7501234567890"), isNull());
         verify(productMapper).toResponse(product);
     }
 
     @Test
     void getProductByUnknownBarcodeThrowsNotFound() {
         when(companyService.resolveReadCompanyOid(any())).thenReturn(CompanyOid.of("claim-company"));
-        when(productRepository.findByBarcode(CompanyOid.of("claim-company"), "999")).thenReturn(Optional.empty());
+        when(productRepository.findByBarcode(eq(CompanyOid.of("claim-company")), eq("999"), isNull()))
+                .thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(
                 ResourceNotFoundException.class,
-                () -> productService.getProductByBarcode("param-company", "999")
+                () -> productService.getProductByBarcode("param-company", null, "999")
         );
         assertEquals(ProductConstants.PRODUCT_NOT_FOUND, exception.getMessage());
     }
@@ -627,11 +676,11 @@ class ProductServiceTest {
 
         ResourceNotFoundException exception = assertThrows(
                 ResourceNotFoundException.class,
-                () -> productService.getProductByBarcode("param-company", "   ")
+                () -> productService.getProductByBarcode("param-company", null, "   ")
         );
 
         assertEquals(ProductConstants.PRODUCT_NOT_FOUND, exception.getMessage());
-        verify(productRepository, never()).findByBarcode(any(), any());
+        verify(productRepository, never()).findByBarcode(any(), any(), any());
     }
 
     @Test
@@ -642,14 +691,14 @@ class ProductServiceTest {
         when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(owner()));
         when(companyService.resolveCompanyOid(nullable(String.class))).thenReturn(CompanyOid.of("company-1"));
         when(productRepository.findTopByOrderByCodeDesc()).thenReturn(Optional.empty());
-        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+        when(productRepository.findByBarcode(eq(CompanyOid.of("company-1")), eq("7501234567890"), isNull()))
                 .thenReturn(Optional.empty());
         when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(productMapper.toResponse(any())).thenReturn(new ProductResponse());
 
         productService.createProduct(request);
 
-        verify(productRepository).findByBarcode(CompanyOid.of("company-1"), "7501234567890");
+        verify(productRepository).findByBarcode(eq(CompanyOid.of("company-1")), eq("7501234567890"), isNull());
         verify(productRepository).save(any());
     }
 
@@ -661,7 +710,7 @@ class ProductServiceTest {
         when(userRepository.findByEmail("david@example.com")).thenReturn(Optional.of(owner()));
         when(companyService.resolveCompanyOid(nullable(String.class))).thenReturn(CompanyOid.of("company-1"));
         when(productRepository.findTopByOrderByCodeDesc()).thenReturn(Optional.empty());
-        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+        when(productRepository.findByBarcode(eq(CompanyOid.of("company-1")), eq("7501234567890"), isNull()))
                 .thenReturn(Optional.of(Product.builder().id("existing").name("Other").build()));
 
         InvalidRequestException exception = assertThrows(
@@ -684,7 +733,7 @@ class ProductServiceTest {
         UpdateProductRequest request = new UpdateProductRequest();
         request.setBarcode("7501234567890");
         when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
-        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+        when(productRepository.findByBarcode(eq(CompanyOid.of("company-1")), eq("7501234567890"), isNull()))
                 .thenReturn(Optional.of(existing));
         when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("editor-1");
         when(productMapper.applyUpdate(any(), any(), eq("editor-1"), nullable(List.class))).thenReturn(existing);
@@ -706,7 +755,7 @@ class ProductServiceTest {
         UpdateProductRequest request = new UpdateProductRequest();
         request.setBarcode("7501234567890");
         when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
-        when(productRepository.findByBarcode(CompanyOid.of("company-1"), "7501234567890"))
+        when(productRepository.findByBarcode(eq(CompanyOid.of("company-1")), eq("7501234567890"), isNull()))
                 .thenReturn(Optional.of(Product.builder().id("other").name("Other").build()));
 
         InvalidRequestException exception = assertThrows(
@@ -736,7 +785,7 @@ class ProductServiceTest {
 
         productService.updateProduct("p-1", request);
 
-        verify(productRepository, never()).findByBarcode(any(), any());
+        verify(productRepository, never()).findByBarcode(any(), any(), any());
         verify(productRepository).save(any());
     }
 
