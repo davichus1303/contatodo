@@ -4,10 +4,13 @@ import com.contatodo.application.dto.request.CreateUnitOfMeasureRequest;
 import com.contatodo.application.dto.request.UpdateUnitOfMeasureRequest;
 import com.contatodo.application.dto.response.UnitOfMeasureResponse;
 import com.contatodo.application.mapper.UnitOfMeasureMapper;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.DefaultCatalog;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.UnitOfMeasureConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
@@ -26,6 +29,7 @@ public class UnitOfMeasureService {
     private final UnitOfMeasureRepository unitOfMeasureRepository;
     private final UnitOfMeasureMapper unitOfMeasureMapper;
     private final CompanyService companyService;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a unit of measure service.
@@ -33,15 +37,18 @@ public class UnitOfMeasureService {
      * @param unitOfMeasureRepository Unit of measure repository port.
      * @param unitOfMeasureMapper Unit of measure mapper.
      * @param companyService Company service used to resolve the owning company.
+     * @param modulePermissionChecker Module permission checker.
      */
     public UnitOfMeasureService(
             UnitOfMeasureRepository unitOfMeasureRepository,
             UnitOfMeasureMapper unitOfMeasureMapper,
-            CompanyService companyService
+            CompanyService companyService,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.unitOfMeasureRepository = unitOfMeasureRepository;
         this.unitOfMeasureMapper = unitOfMeasureMapper;
         this.companyService = companyService;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -51,6 +58,7 @@ public class UnitOfMeasureService {
      * @return List of unit of measure responses.
      */
     public List<UnitOfMeasureResponse> getActiveUnitsOfMeasure(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<UnitOfMeasure> unitsOfMeasure = unitOfMeasureRepository.findActiveByCompany(companyOid);
         return unitOfMeasureMapper.toResponseList(unitsOfMeasure);
@@ -70,6 +78,7 @@ public class UnitOfMeasureService {
      * @throws com.contatodo.shared.exceptions.InvalidRequestException when the name already exists.
      */
     public UnitOfMeasureResponse createUnitOfMeasure(CreateUnitOfMeasureRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.CREATE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
         if (findExistingUnitOfMeasure(companyOid, request.getName()).isPresent()) {
@@ -171,6 +180,22 @@ public class UnitOfMeasureService {
     public UnitOfMeasureResponse updateUnitOfMeasureControl(
             String requestedCompanyOid, UpdateUnitOfMeasureRequest request, String unitOfMeasuresOid
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.UPDATE);
+        return applyUpdateUnitOfMeasureControl(requestedCompanyOid, request, unitOfMeasuresOid);
+    }
+
+    /**
+     * Applies an update to an existing unit of measure without checking module
+     * permissions, so the delete flow can reuse it after checking DELETE.
+     *
+     * @param requestedCompanyOid Optional company identifier supplied in the request.
+     * @param request Update unit of measure request.
+     * @param unitOfMeasuresOid Unit of measure identifier to update.
+     * @return Updated unit of measure response.
+     */
+    UnitOfMeasureResponse applyUpdateUnitOfMeasureControl(
+            String requestedCompanyOid, UpdateUnitOfMeasureRequest request, String unitOfMeasuresOid
+    ) {
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         UnitOfMeasure unitOfMeasure = unitOfMeasureRepository.findNotDeletedByCompanyAndOid(companyOid, unitOfMeasuresOid)
                 .orElseThrow(() -> new InvalidRequestException(
@@ -196,7 +221,7 @@ public class UnitOfMeasureService {
      * the requested company. The existing unit is fetched regardless of its
      * active flag (inactive units can also be deleted) as long as it is not
      * already deleted and, when present, the deletion is delegated to
-     * {@link #updateUnitOfMeasureControl(String, UpdateUnitOfMeasureRequest, String)}
+     * {@link #applyUpdateUnitOfMeasureControl(String, UpdateUnitOfMeasureRequest, String)}
      * with the active flag set to {@code false} and the logical delete flag set
      * to {@code true}.</p>
      *
@@ -205,6 +230,7 @@ public class UnitOfMeasureService {
      * @throws com.contatodo.shared.exceptions.InvalidRequestException when the unit is missing.
      */
     public void deleteUnitOfMeasureControl(String unitOfMeasuresOid, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.DELETE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         unitOfMeasureRepository.findNotDeletedByCompanyAndOid(companyOid, unitOfMeasuresOid)
                 .orElseThrow(() -> new InvalidRequestException(
@@ -215,7 +241,7 @@ public class UnitOfMeasureService {
         UpdateUnitOfMeasureRequest request = new UpdateUnitOfMeasureRequest();
         request.setIsActive(false);
         request.setIsDeleted(true);
-        updateUnitOfMeasureControl(requestedCompanyOid, request, unitOfMeasuresOid);
+        applyUpdateUnitOfMeasureControl(requestedCompanyOid, request, unitOfMeasuresOid);
     }
 
     /**
@@ -225,6 +251,7 @@ public class UnitOfMeasureService {
      * @return List of units of measure.
      */
     public List<UnitOfMeasureResponse> getAllNotDeletedUnitOfMeasures(String companyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.VIEW);
         CompanyOid resolvedCompanyOid = companyService.resolveReadCompanyOid(companyOid);
         List<UnitOfMeasure> unitsOfMeasure = unitOfMeasureRepository.findAllNotDeletedByCompany(resolvedCompanyOid);
         return unitOfMeasureMapper.toResponseList(unitsOfMeasure);
