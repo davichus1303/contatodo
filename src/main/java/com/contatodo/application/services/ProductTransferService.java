@@ -10,6 +10,7 @@ import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.dto.response.ProductTransferResponse;
 import com.contatodo.application.mapper.ProductTransferMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ProductTransferValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Branch;
@@ -18,10 +19,12 @@ import com.contatodo.domain.entities.ProductTransfer;
 import com.contatodo.domain.entities.ProductTransferItem;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.ProductTransferRepository;
 import com.contatodo.shared.constants.CursorConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.ProductTransferConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.UnitOfMeasureConstants;
@@ -62,6 +65,7 @@ public class ProductTransferService {
     private final ProductTransferValidator productTransferValidator;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a product transfer service.
@@ -76,6 +80,7 @@ public class ProductTransferService {
      * @param productTransferValidator Product transfer validator.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
+     * @param modulePermissionChecker Module permission checker.
      */
     public ProductTransferService(
             ProductTransferRepository productTransferRepository,
@@ -87,7 +92,8 @@ public class ProductTransferService {
             ProductTransferMapper productTransferMapper,
             ProductTransferValidator productTransferValidator,
             AuthenticatedUserProvider authenticatedUserProvider,
-            CompanyService companyService
+            CompanyService companyService,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.productTransferRepository = productTransferRepository;
         this.productRepository = productRepository;
@@ -99,6 +105,7 @@ public class ProductTransferService {
         this.productTransferValidator = productTransferValidator;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -114,6 +121,7 @@ public class ProductTransferService {
      * @return Created product transfer response.
      */
     public ProductTransferResponse createTransfer(CreateProductTransferRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCT_TRANSFER_LINK, ModulePermissionAction.CREATE);
         productTransferValidator.validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
         String userOid = authenticatedUserProvider.getCurrentUserOid();
@@ -156,6 +164,7 @@ public class ProductTransferService {
             String direction,
             int size
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCT_TRANSFER_LINK, ModulePermissionAction.VIEW);
         String normalizedDirection = CursorCodec.normalizeDirection(direction);
         validatePageParams(size, sortBy, sortDirection, normalizedDirection);
         boolean ascending = ProductTransferConstants.TRANSFER_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection);
@@ -206,6 +215,7 @@ public class ProductTransferService {
      * @throws ResourceNotFoundException when the transfer does not exist in the resolved company.
      */
     public ProductTransferResponse getTransferById(String productTransferOid, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCT_TRANSFER_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         ProductTransfer transfer = requireTransfer(companyOid, productTransferOid);
         return productTransferMapper.toResponse(transfer);
@@ -230,6 +240,7 @@ public class ProductTransferService {
             String requestedCompanyOid,
             UpdateProductTransferRequest request
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCT_TRANSFER_LINK, ModulePermissionAction.UPDATE);
         productTransferValidator.validateUpdateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         ProductTransfer existing = requireTransfer(companyOid, productTransferOid);
@@ -264,6 +275,7 @@ public class ProductTransferService {
      * @throws ResourceNotFoundException when the transfer does not exist in the resolved company.
      */
     public void deleteTransfer(String productTransferOid, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCT_TRANSFER_LINK, ModulePermissionAction.DELETE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         ProductTransfer existing = requireTransfer(companyOid, productTransferOid);
 
