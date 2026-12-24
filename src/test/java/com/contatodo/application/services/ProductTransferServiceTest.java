@@ -8,6 +8,7 @@ import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.dto.response.ProductTransferResponse;
 import com.contatodo.application.mapper.ProductTransferMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ProductTransferValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Branch;
@@ -81,6 +82,9 @@ class ProductTransferServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private ProductTransferService productTransferService;
     private final Map<String, Product> catalogProducts = new HashMap<>();
     private final Map<String, UnitOfMeasure> catalogUnits = new HashMap<>();
@@ -99,7 +103,8 @@ class ProductTransferServiceTest {
                 new ProductTransferMapper(),
                 new ProductTransferValidator(new FieldValidator()),
                 authenticatedUserProvider,
-                companyService
+                companyService,
+                modulePermissionChecker
         );
     }
 

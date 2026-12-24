@@ -5,6 +5,7 @@ import com.contatodo.application.dto.request.UpdatePaymentMethodRequest;
 import com.contatodo.application.dto.response.PaymentMethodResponse;
 import com.contatodo.application.mapper.PaymentMethodMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.PaymentMethodValidator;
 import com.contatodo.domain.entities.PaymentMethod;
 import com.contatodo.domain.model.CompanyOid;
@@ -56,6 +57,9 @@ class PaymentMethodServiceTest {
     @Mock
     private AuthenticatedUserProvider authenticatedUserProvider;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private PaymentMethodService paymentMethodService;
 
     @BeforeEach
@@ -65,7 +69,8 @@ class PaymentMethodServiceTest {
                 paymentMethodMapper,
                 paymentMethodValidator,
                 companyService,
-                authenticatedUserProvider
+                authenticatedUserProvider,
+                modulePermissionChecker
         );
         lenient().when(companyService.resolveTargetCompanyOid(any(), any())).thenAnswer(invocation -> {
             CompanyOid sourceCompanyOid = invocation.getArgument(0);

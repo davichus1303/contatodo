@@ -5,11 +5,14 @@ import com.contatodo.application.dto.request.UpdatePaymentMethodRequest;
 import com.contatodo.application.dto.response.PaymentMethodResponse;
 import com.contatodo.application.mapper.PaymentMethodMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.PaymentMethodValidator;
 import com.contatodo.domain.entities.PaymentMethod;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.DefaultCatalog;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.PaymentMethodRepository;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.PaymentMethodConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
@@ -29,6 +32,7 @@ public class PaymentMethodService {
     private final PaymentMethodValidator paymentMethodValidator;
     private final CompanyService companyService;
     private final AuthenticatedUserProvider authenticatedUserProvider;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a payment method service.
@@ -38,19 +42,22 @@ public class PaymentMethodService {
      * @param paymentMethodValidator Payment method validator.
      * @param companyService Company service used to resolve the owning company.
      * @param authenticatedUserProvider Authenticated user provider.
+     * @param modulePermissionChecker Module permission checker.
      */
     public PaymentMethodService(
             PaymentMethodRepository paymentMethodRepository,
             PaymentMethodMapper paymentMethodMapper,
             PaymentMethodValidator paymentMethodValidator,
             CompanyService companyService,
-            AuthenticatedUserProvider authenticatedUserProvider
+            AuthenticatedUserProvider authenticatedUserProvider,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.paymentMethodRepository = paymentMethodRepository;
         this.paymentMethodMapper = paymentMethodMapper;
         this.paymentMethodValidator = paymentMethodValidator;
         this.companyService = companyService;
         this.authenticatedUserProvider = authenticatedUserProvider;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -61,6 +68,7 @@ public class PaymentMethodService {
      * @return List of payment method responses.
      */
     public List<PaymentMethodResponse> getPaymentMethods(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<PaymentMethod> paymentMethods = paymentMethodRepository.findAllNotDeletedByCompany(companyOid);
         return paymentMethodMapper.toResponseList(paymentMethods);
@@ -78,6 +86,7 @@ public class PaymentMethodService {
      * @throws InvalidRequestException when the name already exists or the payment method cannot be saved.
      */
     public PaymentMethodResponse createPaymentMethod(CreatePaymentMethodRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.CREATE);
         paymentMethodValidator.validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
@@ -114,6 +123,7 @@ public class PaymentMethodService {
      * @throws InvalidRequestException when the payment method does not exist or cannot be saved.
      */
     public PaymentMethodResponse updatePaymentMethod(String paymentMethodOid, String requestedCompanyOid, UpdatePaymentMethodRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.UPDATE);
         paymentMethodValidator.validateUpdateRequest(request);
 
         CompanyOid sourceCompanyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
@@ -138,6 +148,7 @@ public class PaymentMethodService {
      * @throws InvalidRequestException when the payment method does not exist or cannot be saved.
      */
     public void deletePaymentMethod(String paymentMethodOid, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.DELETE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         PaymentMethod existingPaymentMethod = paymentMethodValidator.requireExisting(companyOid, paymentMethodOid);
         PersistenceErrorTranslator.translate(
