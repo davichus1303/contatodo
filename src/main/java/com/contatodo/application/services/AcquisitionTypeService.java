@@ -4,14 +4,17 @@ import com.contatodo.application.dto.request.CreateAcquisitionTypeRequest;
 import com.contatodo.application.dto.request.UpdateAcquisitionTypeRequest;
 import com.contatodo.application.dto.response.AcquisitionTypeResponse;
 import com.contatodo.application.mapper.AcquisitionTypeMapper;
+import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.AcquisitionTypeValidator;
 import com.contatodo.domain.entities.AcquisitionType;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.AcquisitionTypeRepository;
-import com.contatodo.application.port.AuthenticatedUserProvider;
-import com.contatodo.application.port.CompanyContextProvider;
 import org.springframework.stereotype.Service;
 import com.contatodo.shared.constants.AcquisitionTypeConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 
 import java.util.List;
@@ -28,6 +31,7 @@ public class AcquisitionTypeService {
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
     private final CompanyContextProvider companyContextProvider;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates an acquisition type service.
@@ -38,6 +42,7 @@ public class AcquisitionTypeService {
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
      * @param companyContextProvider Company context provider.
+     * @param modulePermissionChecker Module permission checker.
      */
     public AcquisitionTypeService(
             AcquisitionTypeRepository acquisitionTypeRepository,
@@ -45,7 +50,8 @@ public class AcquisitionTypeService {
             AcquisitionTypeMapper acquisitionTypeMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyService companyService,
-            CompanyContextProvider companyContextProvider
+            CompanyContextProvider companyContextProvider,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.acquisitionTypeRepository = acquisitionTypeRepository;
         this.acquisitionTypeValidator = acquisitionTypeValidator;
@@ -53,6 +59,7 @@ public class AcquisitionTypeService {
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
         this.companyContextProvider = companyContextProvider;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -62,6 +69,7 @@ public class AcquisitionTypeService {
      * @return Created acquisition type response.
      */
     public AcquisitionTypeResponse createAcquisitionType(CreateAcquisitionTypeRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITION_TYPES_LINK, ModulePermissionAction.CREATE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
         acquisitionTypeValidator.validateCreateRequest(request, companyOid);
 
@@ -79,6 +87,7 @@ public class AcquisitionTypeService {
      * @return List of acquisition type responses.
      */
     public List<AcquisitionTypeResponse> getActiveAcquisitionTypes(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITION_TYPES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<AcquisitionType> acquisitionTypes =
                 acquisitionTypeRepository.findActiveAndNotDeletedByCompany(companyOid);
@@ -95,6 +104,7 @@ public class AcquisitionTypeService {
      * @return Updated acquisition type response.
      */
     public AcquisitionTypeResponse updateAcquisitionType(String id, UpdateAcquisitionTypeRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITION_TYPES_LINK, ModulePermissionAction.UPDATE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
         AcquisitionType existingAcquisitionType = acquisitionTypeRepository
                 .findByIdAndCompanyOrGlobal(id, companyOid)
@@ -122,6 +132,7 @@ public class AcquisitionTypeService {
      * @return Deleted acquisition type response.
      */
     public AcquisitionTypeResponse deleteAcquisitionType(String id, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITION_TYPES_LINK, ModulePermissionAction.DELETE);
         AcquisitionType existingAcquisitionType = findDeletableAcquisitionType(id, requestedCompanyOid);
 
         if (Boolean.TRUE.equals(existingAcquisitionType.getIsDeleted())) {
@@ -140,6 +151,7 @@ public class AcquisitionTypeService {
      * @return List of acquisition type responses ordered by name.
      */
     public List<AcquisitionTypeResponse> getAllNotDeletedAcquisitionTypes(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITION_TYPES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<AcquisitionType> acquisitionTypes =
                 acquisitionTypeRepository.findAllNotDeletedByCompany(companyOid);

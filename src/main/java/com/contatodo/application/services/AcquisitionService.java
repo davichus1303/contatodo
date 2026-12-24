@@ -11,6 +11,7 @@ import com.contatodo.application.dto.response.AcquisitionSummaryResponse;
 import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.mapper.AcquisitionMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.AcquisitionValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Acquisition;
@@ -18,6 +19,7 @@ import com.contatodo.domain.entities.AcquisitionType;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.AcquisitionRepository;
 import com.contatodo.domain.repositories.AcquisitionTypeRepository;
 import com.contatodo.domain.repositories.ProductRepository;
@@ -25,6 +27,7 @@ import com.contatodo.shared.constants.AcquisitionConstants;
 import com.contatodo.shared.constants.AcquisitionTypeConstants;
 import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.constants.ExpenseConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.SaleConstants;
@@ -65,6 +68,7 @@ public class AcquisitionService {
     private final ExpenseService expenseService;
     private final ProductInventoryHandler productInventoryHandler;
     private final ReadThroughCache readThroughCache;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates an acquisition service.
@@ -80,6 +84,7 @@ public class AcquisitionService {
      * @param productInventoryHandler Inventory side effects handler.
      * @param companyService Company service used to resolve the owning company.
      * @param readThroughCache Cache used by the paginated reads.
+     * @param modulePermissionChecker Module permission checker.
      */
     public AcquisitionService(
             AcquisitionRepository acquisitionRepository,
@@ -92,7 +97,8 @@ public class AcquisitionService {
             ExpenseService expenseService,
             ProductInventoryHandler productInventoryHandler,
             CompanyService companyService,
-            ReadThroughCache readThroughCache
+            ReadThroughCache readThroughCache,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.acquisitionRepository = acquisitionRepository;
         this.productRepository = productRepository;
@@ -105,6 +111,7 @@ public class AcquisitionService {
         this.expenseService = expenseService;
         this.productInventoryHandler = productInventoryHandler;
         this.readThroughCache = readThroughCache;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -114,6 +121,7 @@ public class AcquisitionService {
      * @return Created acquisition response.
      */
     public AcquisitionResponse registerAcquisition(CreateAcquisitionRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITIONS_LINK, ModulePermissionAction.CREATE);
         String userOid = authenticatedUserProvider.getCurrentUserOid();
         CompanyOid companyOid = companyService.resolveCompanyOid(request.getCompanyOid());
 
@@ -154,6 +162,7 @@ public class AcquisitionService {
      * @return List of acquisition responses.
      */
     public List<AcquisitionResponse> getAcquisitions(String requestedCompanyOid, LocalDateTime startDate, LocalDateTime endDate) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITIONS_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<Acquisition> acquisitions = acquisitionRepository.findByAcquisitionDateBetween(
                 companyOid,
@@ -191,6 +200,7 @@ public class AcquisitionService {
             String direction,
             int size
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITIONS_LINK, ModulePermissionAction.VIEW);
         String normalizedDirection = CursorCodec.normalizeDirection(direction);
         validatePageParams(size, normalizedDirection);
         CursorCodec.Parts cursorParts = CursorCodec.decodeRequired(cursor);
@@ -273,6 +283,7 @@ public class AcquisitionService {
             LocalDateTime startDate,
             LocalDateTime endDate
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ACQUISITIONS_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDateTime effectiveStart = resolveStartDate(startDate);
         LocalDateTime effectiveEnd = resolveEndDate(endDate);
