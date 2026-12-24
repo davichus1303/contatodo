@@ -4,11 +4,14 @@ import com.contatodo.application.dto.request.CreateDealRequest;
 import com.contatodo.application.dto.request.UpdateDealRequest;
 import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.mapper.DealMapper;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.DealValidator;
 import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.DealRepository;
 import com.contatodo.shared.constants.DealConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import org.springframework.cache.Cache;
@@ -30,6 +33,7 @@ public class DealService {
     private final CompanyService companyService;
     private final CacheManager cacheManager;
     private final DealValidator dealValidator;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a deal service.
@@ -39,19 +43,22 @@ public class DealService {
      * @param companyService Company service used to resolve the owning company.
      * @param cacheManager Cache manager used to read and evict deal caches.
      * @param dealValidator Deal validator.
+     * @param modulePermissionChecker Module permission checker.
      */
     public DealService(
             DealRepository dealRepository,
             DealMapper dealMapper,
             CompanyService companyService,
             CacheManager cacheManager,
-            DealValidator dealValidator
+            DealValidator dealValidator,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.dealRepository = dealRepository;
         this.dealMapper = dealMapper;
         this.companyService = companyService;
         this.cacheManager = cacheManager;
         this.dealValidator = dealValidator;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -62,6 +69,7 @@ public class DealService {
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getDealsByCompany(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
         Cache cache = cacheManager.getCache(DealConstants.CACHE_DEALS_BY_COMPANY);
@@ -90,6 +98,7 @@ public class DealService {
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getActiveNotDeletedDealsByCompany(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
         Cache cache = cacheManager.getCache(DealConstants.CACHE_ACTIVE_NOT_DELETED_DEALS_BY_COMPANY);
@@ -123,6 +132,7 @@ public class DealService {
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getOffersByProduct(String requestedCompanyOid, String productOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.VIEW);
         dealValidator.validateRequiredString(productOid, DealConstants.PRODUCT_OID_REQUIRED);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
@@ -156,6 +166,7 @@ public class DealService {
      * @return Created deal response.
      */
     public DealResponse createDeal(CreateDealRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.CREATE);
         dealValidator.validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
@@ -197,6 +208,7 @@ public class DealService {
      * @return Updated deal response.
      */
     public DealResponse updateDeal(String oid, UpdateDealRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.UPDATE);
         dealValidator.validateRequiredString(oid, DealConstants.OID_REQUIRED);
         if (request == null) {
             request = new UpdateDealRequest();
@@ -236,6 +248,7 @@ public class DealService {
      * @param oid Deal identifier.
      */
     public void deleteDeal(String oid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.DELETE);
         dealValidator.validateRequiredString(oid, DealConstants.OID_REQUIRED);
 
         Deal existingDeal = dealRepository.findById(oid)

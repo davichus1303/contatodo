@@ -6,6 +6,7 @@ import com.contatodo.application.dto.request.CreateExpenseRequest;
 import com.contatodo.application.dto.response.ExpenseResponse;
 import com.contatodo.application.mapper.ExpenseMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ExpenseValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Expense;
@@ -66,6 +67,9 @@ class ExpenseServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private ExpenseService expenseService;
     private ReadThroughCache readThroughCache;
 
@@ -76,7 +80,7 @@ class ExpenseServiceTest {
         expenseService = new ExpenseService(
                 expenseRepository, expenseValidator, unitOfMeasureValidator, expenseMapper,
                 authenticatedUserProvider, companyService,
-                readThroughCache
+                readThroughCache, modulePermissionChecker
         );
     }
 
