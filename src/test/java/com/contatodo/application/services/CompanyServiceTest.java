@@ -7,6 +7,7 @@ import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.mapper.CompanyMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.CompanyOidValidator;
 import com.contatodo.application.validators.CompanyValidator;
 import com.contatodo.domain.entities.Company;
@@ -62,6 +63,9 @@ class CompanyServiceTest {
     @Mock
     private com.contatodo.domain.repositories.RoleRepository roleRepository;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private CompanyService companyService;
 
     @BeforeEach
@@ -74,7 +78,8 @@ class CompanyServiceTest {
                 authenticatedUserProvider,
                 companyContextProvider,
                 new CompanyOidValidator(companyRepository),
-                roleRepository
+                roleRepository,
+                modulePermissionChecker
         );
     }
 

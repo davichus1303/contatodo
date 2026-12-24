@@ -5,11 +5,14 @@ import com.contatodo.application.dto.request.UpdateBranchRequest;
 import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.mapper.BranchMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.BranchValidator;
 import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.shared.constants.BranchConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.utils.PersistenceErrorTranslator;
@@ -28,6 +31,7 @@ public class BranchService {
     private final BranchValidator branchValidator;
     private final CompanyService companyService;
     private final AuthenticatedUserProvider authenticatedUserProvider;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a branch service.
@@ -37,19 +41,22 @@ public class BranchService {
      * @param branchValidator Branch validator.
      * @param companyService Company service used to resolve the owning company.
      * @param authenticatedUserProvider Authenticated user provider.
+     * @param modulePermissionChecker Module permission checker.
      */
     public BranchService(
             BranchRepository branchRepository,
             BranchMapper branchMapper,
             BranchValidator branchValidator,
             CompanyService companyService,
-            AuthenticatedUserProvider authenticatedUserProvider
+            AuthenticatedUserProvider authenticatedUserProvider,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.branchRepository = branchRepository;
         this.branchMapper = branchMapper;
         this.branchValidator = branchValidator;
         this.companyService = companyService;
         this.authenticatedUserProvider = authenticatedUserProvider;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -60,6 +67,7 @@ public class BranchService {
      * @return List of branch responses.
      */
     public List<BranchResponse> getBranches(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<Branch> branches = branchRepository.findAllNotDeletedByCompany(companyOid);
         return branchMapper.toResponseList(branches);
@@ -75,6 +83,7 @@ public class BranchService {
      * @return List of active branch responses.
      */
     public List<BranchResponse> getActiveBranches(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<Branch> branches = branchRepository.findActiveByCompany(companyOid);
         return branchMapper.toResponseList(branches);
@@ -92,6 +101,7 @@ public class BranchService {
      * @throws InvalidRequestException when the name already exists or the branch cannot be saved.
      */
     public BranchResponse createBranch(CreateBranchRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.CREATE);
         branchValidator.validateCreateRequest(request);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
 
@@ -127,6 +137,7 @@ public class BranchService {
      * @throws InvalidRequestException when the branch does not exist or cannot be saved.
      */
     public BranchResponse updateBranch(String branchOid, String requestedCompanyOid, UpdateBranchRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.UPDATE);
         branchValidator.validateUpdateRequest(request);
 
         CompanyOid sourceCompanyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
@@ -150,6 +161,7 @@ public class BranchService {
      * @throws InvalidRequestException when the branch does not exist or cannot be saved.
      */
     public void deleteBranch(String branchOid, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.DELETE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         Branch existingBranch = branchValidator.requireExisting(companyOid, branchOid);
         PersistenceErrorTranslator.translate(

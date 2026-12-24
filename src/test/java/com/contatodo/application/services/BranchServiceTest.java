@@ -5,6 +5,7 @@ import com.contatodo.application.dto.request.UpdateBranchRequest;
 import com.contatodo.application.dto.response.BranchResponse;
 import com.contatodo.application.mapper.BranchMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.BranchValidator;
 import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.model.CompanyOid;
@@ -56,6 +57,9 @@ class BranchServiceTest {
     @Mock
     private AuthenticatedUserProvider authenticatedUserProvider;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private BranchService branchService;
 
     @BeforeEach
@@ -65,7 +69,8 @@ class BranchServiceTest {
                 branchMapper,
                 branchValidator,
                 companyService,
-                authenticatedUserProvider
+                authenticatedUserProvider,
+                modulePermissionChecker
         );
         lenient().when(companyService.resolveTargetCompanyOid(any(), any())).thenAnswer(invocation -> {
             CompanyOid sourceCompanyOid = invocation.getArgument(0);
