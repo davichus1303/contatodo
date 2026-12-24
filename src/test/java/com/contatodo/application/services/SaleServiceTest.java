@@ -12,6 +12,7 @@ import com.contatodo.application.mapper.DealMapper;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Expense;
@@ -112,6 +113,9 @@ class SaleServiceTest {
     @Mock
     private CompanyContextProvider companyContextProvider;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private SaleService saleService;
 
     @BeforeEach
@@ -123,7 +127,7 @@ class SaleServiceTest {
                 saleValidator, unitOfMeasureValidator, unitOfMeasureRepository,
                 new PackConversionService(), saleMapper, dealMapper,
                 authenticatedUserProvider, companyService, companyContextProvider,
-                new ReadThroughCache(new ConcurrentMapCacheManager())
+                new ReadThroughCache(new ConcurrentMapCacheManager()), modulePermissionChecker
         );
     }
 
