@@ -9,6 +9,7 @@ import com.contatodo.application.dto.response.AcquisitionSummaryResponse;
 import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.mapper.AcquisitionMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.AcquisitionValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
 import com.contatodo.domain.entities.Acquisition;
@@ -90,6 +91,9 @@ class AcquisitionServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private AcquisitionService acquisitionService;
 
     @BeforeEach
@@ -106,7 +110,8 @@ class AcquisitionServiceTest {
                 expenseService,
                 productInventoryHandler,
                 companyService,
-                new ReadThroughCache(new ConcurrentMapCacheManager())
+                new ReadThroughCache(new ConcurrentMapCacheManager()),
+                modulePermissionChecker
         );
     }
 

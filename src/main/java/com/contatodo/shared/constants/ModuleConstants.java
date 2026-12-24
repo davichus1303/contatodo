@@ -19,16 +19,17 @@ public final class ModuleConstants {
     public static final String PRODUCTS_LINK = "/products";
     public static final String SALES_LINK = "/sales";
     public static final String ACQUISITIONS_LINK = "/acquisitions";
-    public static final String ACQUISITION_TYPES_LINK = "/acquisition-types";
+    public static final String ACQUISITION_TYPES_LINK = "/acquisition-type-catalog";
     public static final String BRANCH_LINK = "/branch";
     public static final String COMPANIES_LINK = "/companies";
-    public static final String DEALS_LINK = "/deals";
+    public static final String DEALS_LINK = "/deals-catalog";
     public static final String EXPENSES_LINK = "/expenses";
     public static final String MODULES_LINK = "/modules";
-    public static final String PAYMENT_METHODS_LINK = "/payment-methods";
+    public static final String PAYMENT_METHODS_LINK = "/payment-method-catalog";
     public static final String PRODUCT_TRANSFER_LINK = "/product-transfer";
     public static final String ROLES_LINK = "/roles";
-    public static final String UNITS_OF_MEASURE_LINK = "/units-of-measure";
+    public static final String UNITS_OF_MEASURE_LINK = "/unit-of-measure-catalog";
+    public static final String SALES_HISTORY_LINK = "/sales-history";
 
     private ModuleConstants() {
     }

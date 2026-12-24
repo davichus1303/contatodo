@@ -6,6 +6,7 @@ import com.contatodo.application.dto.response.AcquisitionTypeResponse;
 import com.contatodo.application.mapper.AcquisitionTypeMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.AcquisitionTypeValidator;
 import com.contatodo.domain.entities.AcquisitionType;
 import com.contatodo.domain.model.CompanyOid;
@@ -56,6 +57,9 @@ class AcquisitionTypeServiceTest {
     @Mock
     private CompanyContextProvider companyContextProvider;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private AcquisitionTypeService service;
 
     @BeforeEach
@@ -63,7 +67,7 @@ class AcquisitionTypeServiceTest {
         service = new AcquisitionTypeService(
                 acquisitionTypeRepository, acquisitionTypeValidator,
                 acquisitionTypeMapper, authenticatedUserProvider,
-                companyService, companyContextProvider
+                companyService, companyContextProvider, modulePermissionChecker
         );
     }
 
@@ -115,7 +119,7 @@ class AcquisitionTypeServiceTest {
         service = new AcquisitionTypeService(
                 acquisitionTypeRepository, acquisitionTypeValidator,
                 new AcquisitionTypeMapper(), authenticatedUserProvider,
-                companyService, companyContextProvider
+                companyService, companyContextProvider, modulePermissionChecker
         );
 
         UpdateAcquisitionTypeRequest request = new UpdateAcquisitionTypeRequest();
@@ -143,7 +147,7 @@ class AcquisitionTypeServiceTest {
         service = new AcquisitionTypeService(
                 acquisitionTypeRepository, acquisitionTypeValidator,
                 new AcquisitionTypeMapper(), authenticatedUserProvider,
-                companyService, companyContextProvider
+                companyService, companyContextProvider, modulePermissionChecker
         );
 
         UpdateAcquisitionTypeRequest request = new UpdateAcquisitionTypeRequest();
