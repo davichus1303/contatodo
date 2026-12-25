@@ -54,11 +54,13 @@ public class UnitOfMeasureService {
     /**
      * Retrieves the active, non-deleted units of measure of the resolved company.
      *
+     * <p>Available to any authenticated session of the company, since the catalog
+     * administration read uses {@link #getAllNotDeletedUnitOfMeasures(String)}.</p>
+     *
      * @param requestedCompanyOid Company identifier supplied in the request.
      * @return List of unit of measure responses.
      */
     public List<UnitOfMeasureResponse> getActiveUnitsOfMeasure(String requestedCompanyOid) {
-        modulePermissionChecker.requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<UnitOfMeasure> unitsOfMeasure = unitOfMeasureRepository.findActiveByCompany(companyOid);
         return unitOfMeasureMapper.toResponseList(unitsOfMeasure);

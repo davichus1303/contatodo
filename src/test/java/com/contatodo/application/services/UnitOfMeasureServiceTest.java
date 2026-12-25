@@ -7,9 +7,12 @@ import com.contatodo.application.mapper.UnitOfMeasureMapper;
 import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.UnitOfMeasureConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.mockito.ArgumentCaptor;
@@ -28,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -71,6 +75,28 @@ class UnitOfMeasureServiceTest {
         verify(companyService).resolveReadCompanyOid("param-company");
         verify(unitOfMeasureRepository).findActiveByCompany(eq(CompanyOid.of("resolved-company")));
         verify(unitOfMeasureRepository, never()).findActiveByCompany(eq(CompanyOid.of("param-company")));
+    }
+
+    @Test
+    void getActiveUnitsOfMeasureWorksWithoutModulePermission() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
+        when(unitOfMeasureRepository.findActiveByCompany(CompanyOid.of("resolved-company"))).thenReturn(List.of());
+        when(unitOfMeasureMapper.toResponseList(any())).thenReturn(List.of());
+
+        unitOfMeasureService.getActiveUnitsOfMeasure("param-company");
+
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
+    }
+
+    @Test
+    void getAllNotDeletedUnitOfMeasuresRequiresTheViewPermission() {
+        doThrow(new AccessDeniedException(AuthConstants.ACCESS_DENIED))
+                .when(modulePermissionChecker)
+                .requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.VIEW);
+
+        assertThrows(AccessDeniedException.class,
+                () -> unitOfMeasureService.getAllNotDeletedUnitOfMeasures("param-company"));
+        verify(companyService, never()).resolveReadCompanyOid(any());
     }
 
     @Test
