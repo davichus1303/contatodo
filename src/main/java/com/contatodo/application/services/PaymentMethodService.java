@@ -62,7 +62,7 @@ public class PaymentMethodService {
 
     /**
      * Retrieves every non-deleted payment method of the resolved company, regardless of
-     * its active flag.
+     * its active flag, for catalog administration.
      *
      * @param requestedCompanyOid Company identifier supplied in the request.
      * @return List of payment method responses.
@@ -71,6 +71,22 @@ public class PaymentMethodService {
         modulePermissionChecker.requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<PaymentMethod> paymentMethods = paymentMethodRepository.findAllNotDeletedByCompany(companyOid);
+        return paymentMethodMapper.toResponseList(paymentMethods);
+    }
+
+    /**
+     * Retrieves the active, non-deleted payment methods of the resolved company for sales.
+     *
+     * <p>The repository query restricts the result to {@code isActive = true} and
+     * {@code isDelete = false}. Any authenticated session of the company can read
+     * this list without catalog permissions.</p>
+     *
+     * @param requestedCompanyOid Company identifier supplied in the request.
+     * @return List of active, non-deleted payment method responses.
+     */
+    public List<PaymentMethodResponse> getActivePaymentMethods(String requestedCompanyOid) {
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        List<PaymentMethod> paymentMethods = paymentMethodRepository.findActiveNotDeletedByCompany(companyOid);
         return paymentMethodMapper.toResponseList(paymentMethods);
     }
 
@@ -139,18 +155,27 @@ public class PaymentMethodService {
     /**
      * Performs the logical deletion of a payment method.
      *
-     * <p>The full persisted object is resolved and validated first; its delete
-     * flag is then set and the update date refreshed. Persistence failures are
-     * formatted and propagated to the global exception handler.</p>
+     * <p>The full persisted object is resolved and validated first. The default
+     * payment method cannot be deleted: another method must be set as default
+     * before removing it. Once that check passes, its delete flag is set and
+     * the update date refreshed. Persistence failures are formatted and
+     * propagated to the global exception handler.</p>
      *
      * @param paymentMethodOid Payment method identifier to delete.
      * @param requestedCompanyOid Company identifier supplied in the request.
-     * @throws InvalidRequestException when the payment method does not exist or cannot be saved.
+     * @throws InvalidRequestException when the payment method does not exist, is the
+     *                                  default method, or cannot be saved.
      */
     public void deletePaymentMethod(String paymentMethodOid, String requestedCompanyOid) {
         modulePermissionChecker.requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.DELETE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         PaymentMethod existingPaymentMethod = paymentMethodValidator.requireExisting(companyOid, paymentMethodOid);
+        if (existingPaymentMethod.isDefault()) {
+            throw new InvalidRequestException(
+                    PaymentMethodConstants.DEFAULT_CANNOT_BE_DELETED_ERROR,
+                    List.of(PaymentMethodConstants.DEFAULT_CANNOT_BE_DELETED_ERROR)
+            );
+        }
         PersistenceErrorTranslator.translate(
                 () -> paymentMethodRepository.save(existingPaymentMethod.markDeleted()),
                 PaymentMethodConstants.DELETE_ERROR);

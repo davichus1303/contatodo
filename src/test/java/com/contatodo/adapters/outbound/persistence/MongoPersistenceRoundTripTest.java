@@ -1,9 +1,11 @@
 package com.contatodo.adapters.outbound.persistence;
 
+import com.contatodo.domain.entities.PaymentMethod;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.entities.User;
+import com.contatodo.domain.repositories.PaymentMethodRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UserRepository;
@@ -48,6 +50,9 @@ class MongoPersistenceRoundTripTest {
 
     @Autowired
     private SaleRepository saleRepository;
+
+    @Autowired
+    private PaymentMethodRepository paymentMethodRepository;
 
     @Test
     void userRoundTripPreservesImmutableEntity() {
@@ -165,6 +170,24 @@ class MongoPersistenceRoundTripTest {
         assertEquals("active-empty@example.com", branchUsers.get(0).getEmail());
     }
 
+    @Test
+    void activePaymentMethodsQueryReturnsOnlyActiveNonDeletedMethodsOfTheCompany() {
+        CompanyOid company = CompanyOid.of("company-active-pm");
+        paymentMethodRepository.save(roundTripPaymentMethod("Cash", company.value(), true, false));
+        paymentMethodRepository.save(roundTripPaymentMethod("Card", company.value(), true, false));
+        paymentMethodRepository.save(roundTripPaymentMethod("Inactive", company.value(), false, false));
+        paymentMethodRepository.save(roundTripPaymentMethod("Deleted", company.value(), true, true));
+        paymentMethodRepository.save(roundTripPaymentMethod("Other Company", "other-active-pm", true, false));
+
+        java.util.List<PaymentMethod> active = paymentMethodRepository.findActiveNotDeletedByCompany(company);
+
+        assertEquals(java.util.List.of("Card", "Cash"),
+                active.stream().map(PaymentMethod::getName).toList());
+        assertEquals(java.util.List.of("Card", "Cash", "Inactive"),
+                paymentMethodRepository.findAllNotDeletedByCompany(company)
+                        .stream().map(PaymentMethod::getName).toList());
+    }
+
     private Product stockProduct(String name, String code, CompanyOid company, String branchOid, int quantity) {
         return Product.builder()
                 .name(name)
@@ -190,6 +213,15 @@ class MongoPersistenceRoundTripTest {
                 .name("Branch User")
                 .companyOid(companyOid)
                 .branchOid(branchOid)
+                .isActive(isActive)
+                .isDelete(isDelete)
+                .build();
+    }
+
+    private PaymentMethod roundTripPaymentMethod(String name, String companyOid, boolean isActive, boolean isDelete) {
+        return PaymentMethod.builder()
+                .name(name)
+                .companyOid(companyOid)
                 .isActive(isActive)
                 .isDelete(isDelete)
                 .build();

@@ -29,6 +29,14 @@ public interface PaymentMethodRepository {
     List<PaymentMethod> findAllNotDeletedByCompany(CompanyOid companyOid);
 
     /**
+     * Finds every active and non-deleted payment method owned by the given company.
+     *
+     * @param companyOid Owning company.
+     * @return List of active, non-deleted payment methods ordered by name.
+     */
+    List<PaymentMethod> findActiveNotDeletedByCompany(CompanyOid companyOid);
+
+    /**
      * Finds the non-deleted payment method with the given identifier inside the given
      * company, regardless of its active flag.
      *
