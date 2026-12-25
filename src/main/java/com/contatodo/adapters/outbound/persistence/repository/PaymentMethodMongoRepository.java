@@ -23,6 +23,14 @@ public interface PaymentMethodMongoRepository extends MongoRepository<PaymentMet
     List<PaymentMethodDocument> findByIsDeleteFalseAndCompanyOidOrderByNameAsc(String companyOid);
 
     /**
+     * Finds every active and non-deleted payment method of the given company ordered by name.
+     *
+     * @param companyOid Owning company identifier.
+     * @return List of active, non-deleted payment method documents.
+     */
+    List<PaymentMethodDocument> findByIsActiveTrueAndIsDeleteFalseAndCompanyOidOrderByNameAsc(String companyOid);
+
+    /**
      * Finds a non-deleted payment method of the given company.
      *
      * @param companyOid Owning company identifier.

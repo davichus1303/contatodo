@@ -9,9 +9,12 @@ import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.PaymentMethodValidator;
 import com.contatodo.domain.entities.PaymentMethod;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.PaymentMethodRepository;
 import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.PaymentMethodConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -96,6 +100,46 @@ class PaymentMethodServiceTest {
 
         assertEquals(List.of(response), result);
         verify(paymentMethodRepository).findAllNotDeletedByCompany(CompanyOid.of("resolved-company"));
+    }
+
+    @Test
+    void getPaymentMethodsRequiresTheViewPermission() {
+        doThrow(new AccessDeniedException(AuthConstants.ACCESS_DENIED))
+                .when(modulePermissionChecker)
+                .requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.VIEW);
+
+        assertThrows(AccessDeniedException.class,
+                () -> paymentMethodService.getPaymentMethods("param-company"));
+        verify(companyService, never()).resolveReadCompanyOid(any());
+    }
+
+    @Test
+    void getActivePaymentMethodsUsesTheActiveRepositoryQueryWithoutModulePermission() {
+        PaymentMethod paymentMethod = paymentMethod();
+        PaymentMethodResponse response = response();
+        when(companyService.resolveReadCompanyOid("param-company"))
+                .thenReturn(CompanyOid.of("resolved-company"));
+        when(paymentMethodRepository.findActiveNotDeletedByCompany(CompanyOid.of("resolved-company")))
+                .thenReturn(List.of(paymentMethod));
+        when(paymentMethodMapper.toResponseList(List.of(paymentMethod))).thenReturn(List.of(response));
+
+        List<PaymentMethodResponse> result = paymentMethodService.getActivePaymentMethods("param-company");
+
+        assertEquals(List.of(response), result);
+        verify(paymentMethodRepository).findActiveNotDeletedByCompany(CompanyOid.of("resolved-company"));
+        verify(paymentMethodRepository, never()).findAllNotDeletedByCompany(any());
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
+    }
+
+    @Test
+    void createPaymentMethodRequiresTheCreatePermission() {
+        doThrow(new AccessDeniedException(AuthConstants.ACCESS_DENIED))
+                .when(modulePermissionChecker)
+                .requirePermission(ModuleConstants.PAYMENT_METHODS_LINK, ModulePermissionAction.CREATE);
+
+        assertThrows(AccessDeniedException.class,
+                () -> paymentMethodService.createPaymentMethod(createRequest()));
+        verify(paymentMethodValidator, never()).validateCreateRequest(any());
     }
 
     @Test
@@ -360,6 +404,22 @@ class PaymentMethodServiceTest {
         assertTrue(saved.getIsDelete());
         assertFalse(saved.getIsActive());
         assertTrue(saved.getUpdatedDate().isAfter(existing.getUpdatedDate()));
+    }
+
+    @Test
+    void deletePaymentMethodRejectsTheDefaultMethodWithoutSaving() {
+        PaymentMethod existing = paymentMethod("pm-1", true);
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(paymentMethodValidator.requireExisting(CompanyOid.of("company-1"), "pm-1")).thenReturn(existing);
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> paymentMethodService.deletePaymentMethod("pm-1", "company-1")
+        );
+
+        assertEquals("PAYMENT_METHOD_DEFAULT_CANNOT_BE_DELETED", exception.getMessage());
+        assertEquals(List.of(PaymentMethodConstants.DEFAULT_CANNOT_BE_DELETED_ERROR), exception.getDetails());
+        verify(paymentMethodRepository, never()).save(any());
     }
 
     @Test

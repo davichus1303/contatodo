@@ -59,6 +59,17 @@ public class PaymentMethodRepositoryAdapter implements PaymentMethodRepository {
      * {@inheritDoc}
      */
     @Override
+    public List<PaymentMethod> findActiveNotDeletedByCompany(CompanyOid companyOid) {
+        String companyValue = companyOid != null ? companyOid.value() : null;
+        return persistenceMapper.toEntityList(
+                paymentMethodMongoRepository.findByIsActiveTrueAndIsDeleteFalseAndCompanyOidOrderByNameAsc(companyValue)
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Optional<PaymentMethod> findNotDeletedByCompanyAndOid(CompanyOid companyOid, String paymentMethodOid) {
         String companyValue = companyOid != null ? companyOid.value() : null;
         return paymentMethodMongoRepository.findByIsDeleteFalseAndCompanyOidAndId(companyValue, paymentMethodOid)
