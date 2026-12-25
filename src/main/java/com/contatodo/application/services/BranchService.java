@@ -8,9 +8,12 @@ import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.BranchValidator;
 import com.contatodo.domain.entities.Branch;
+import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.BranchRepository;
+import com.contatodo.domain.repositories.ProductRepository;
+import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.BranchConstants;
 import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.ResponseConstants;
@@ -27,6 +30,8 @@ import java.util.List;
 public class BranchService {
 
     private final BranchRepository branchRepository;
+    private final ProductRepository productRepository;
+    private final UserRepository userRepository;
     private final BranchMapper branchMapper;
     private final BranchValidator branchValidator;
     private final CompanyService companyService;
@@ -37,6 +42,8 @@ public class BranchService {
      * Creates a branch service.
      *
      * @param branchRepository Branch repository port.
+     * @param productRepository Product repository port.
+     * @param userRepository User repository port.
      * @param branchMapper Branch mapper.
      * @param branchValidator Branch validator.
      * @param companyService Company service used to resolve the owning company.
@@ -45,6 +52,8 @@ public class BranchService {
      */
     public BranchService(
             BranchRepository branchRepository,
+            ProductRepository productRepository,
+            UserRepository userRepository,
             BranchMapper branchMapper,
             BranchValidator branchValidator,
             CompanyService companyService,
@@ -52,6 +61,8 @@ public class BranchService {
             ModulePermissionChecker modulePermissionChecker
     ) {
         this.branchRepository = branchRepository;
+        this.productRepository = productRepository;
+        this.userRepository = userRepository;
         this.branchMapper = branchMapper;
         this.branchValidator = branchValidator;
         this.companyService = companyService;
@@ -77,13 +88,13 @@ public class BranchService {
      * Retrieves the active, non-deleted branches of the resolved company.
      *
      * <p>Selection forms must not filter branch state themselves: the read model
-     * returned here is already restricted by the repository query.</p>
+     * returned here is already restricted by the repository query. Available to
+     * any authenticated session of the company without catalog permissions.</p>
      *
      * @param requestedCompanyOid Company identifier supplied in the request.
      * @return List of active branch responses.
      */
     public List<BranchResponse> getActiveBranches(String requestedCompanyOid) {
-        modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         List<Branch> branches = branchRepository.findActiveByCompany(companyOid);
         return branchMapper.toResponseList(branches);
@@ -150,21 +161,39 @@ public class BranchService {
     }
 
     /**
-     * Performs the logical deletion of a branch.
+     * Performs the logical deletion of a branch and deactivates its associated users.
      *
-     * <p>The full persisted object is resolved and validated first; its delete
-     * flag is then set and the update date refreshed. Persistence failures are
-     * formatted and propagated to the global exception handler.</p>
+     * <p>The full persisted object is resolved and validated first. Deletion is
+     * rejected when any product of the company still holds positive stock in
+     * that branch. Once the branch is marked as deleted, every active user
+     * linked to it is deactivated without flagging the user as deleted.
+     * Persistence failures are formatted and propagated to the global exception
+     * handler.</p>
      *
      * @param branchOid Branch identifier to delete.
      * @param requestedCompanyOid Company identifier supplied in the request.
-     * @throws InvalidRequestException when the branch does not exist or cannot be saved.
+     * @throws InvalidRequestException when the branch does not exist, still has stock,
+     *                                  or cannot be saved.
      */
     public void deleteBranch(String branchOid, String requestedCompanyOid) {
         modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.DELETE);
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
         Branch existingBranch = branchValidator.requireExisting(companyOid, branchOid);
-        PersistenceErrorTranslator.translate(
-                () -> branchRepository.save(existingBranch.markDeleted()), BranchConstants.DELETE_ERROR);
+
+        if (productRepository.existsByCompanyAndBranchWithPositiveStock(companyOid, branchOid)) {
+            throw new InvalidRequestException(
+                    BranchConstants.BRANCH_WITH_STOCK_ERROR,
+                    List.of(BranchConstants.BRANCH_WITH_STOCK_ERROR)
+            );
+        }
+
+        PersistenceErrorTranslator.translate(() -> {
+            branchRepository.save(existingBranch.markDeleted());
+            List<User> branchUsers = userRepository.findActiveByCompanyAndBranchOid(companyOid, branchOid);
+            for (User user : branchUsers) {
+                userRepository.save(user.deactivate());
+            }
+            return null;
+        }, BranchConstants.DELETE_ERROR);
     }
 }

@@ -2,6 +2,7 @@ package com.contatodo.adapters.outbound.persistence;
 
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
@@ -15,10 +16,12 @@ import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -139,6 +142,57 @@ class MongoPersistenceRoundTripTest {
         Product second = roundTripProduct("No Barcode Two", "7102", null, "company-no-barcode");
 
         assertDoesNotThrow(() -> productRepository.save(second));
+    }
+
+    @Test
+    void branchDeletionLookupsDetectStockAndActiveUsersInRealMongo() {
+        CompanyOid company = CompanyOid.of("company-branch-delete");
+        productRepository.save(stockProduct("Rice", "7201", company, "branch-with-stock", 2));
+        productRepository.save(stockProduct("Beans", "7202", company, "branch-empty", 0));
+
+        userRepository.save(branchUser("active-empty@example.com", company.value(), "branch-empty", true, false));
+        userRepository.save(branchUser("inactive-empty@example.com", company.value(), "branch-empty", false, false));
+        userRepository.save(branchUser("deleted-empty@example.com", company.value(), "branch-empty", true, true));
+        userRepository.save(branchUser("active-other@example.com", company.value(), "branch-with-stock", true, false));
+
+        assertTrue(productRepository.existsByCompanyAndBranchWithPositiveStock(company, "branch-with-stock"));
+        assertFalse(productRepository.existsByCompanyAndBranchWithPositiveStock(company, "branch-empty"));
+        assertFalse(productRepository.existsByCompanyAndBranchWithPositiveStock(
+                CompanyOid.of("other-company"), "branch-with-stock"));
+
+        List<User> branchUsers = userRepository.findActiveByCompanyAndBranchOid(company, "branch-empty");
+        assertEquals(1, branchUsers.size());
+        assertEquals("active-empty@example.com", branchUsers.get(0).getEmail());
+    }
+
+    private Product stockProduct(String name, String code, CompanyOid company, String branchOid, int quantity) {
+        return Product.builder()
+                .name(name)
+                .stock(quantity)
+                .code(code)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .isActive(true)
+                .byUserOid("user-roundtrip")
+                .companyOid(company)
+                .branches(List.of(new ProductBranch(branchOid, branchOid, quantity)))
+                .createdDate(java.time.LocalDateTime.now())
+                .updatedDate(java.time.LocalDateTime.now())
+                .build();
+    }
+
+    private User branchUser(String email, String companyOid, String branchOid, boolean isActive, boolean isDelete) {
+        return User.builder()
+                .userName(email)
+                .email(email)
+                .password("hashed")
+                .name("Branch User")
+                .companyOid(companyOid)
+                .branchOid(branchOid)
+                .isActive(isActive)
+                .isDelete(isDelete)
+                .build();
     }
 
     private Product roundTripProduct(String name, String code, String barcode, String companyOid) {

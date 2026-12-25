@@ -142,4 +142,13 @@ public interface ProductRepository {
      * @return Optional product.
      */
     Optional<Product> findByNameAndIsActiveTrue(String name);
+
+    /**
+     * Checks whether any product of the company has positive stock in the given branch.
+     *
+     * @param companyOid Owning company, {@code null} keeps products without a company.
+     * @param branchOid Branch identifier to inspect.
+     * @return {@code true} when at least one product holds more than zero units in the branch.
+     */
+    boolean existsByCompanyAndBranchWithPositiveStock(CompanyOid companyOid, String branchOid);
 }

@@ -245,6 +245,18 @@ public class ProductRepositoryAdapter implements ProductRepository {
         return document != null ? Optional.of(persistenceMapper.toEntity(document)) : Optional.empty();
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean existsByCompanyAndBranchWithPositiveStock(CompanyOid companyOid, String branchOid) {
+        Query query = companyQuery(companyOid);
+        query.addCriteria(Criteria.where("branches").elemMatch(
+                Criteria.where("branchOid").is(branchOid).and("quantity").gt(0)
+        ));
+        return mongoTemplate.exists(query, ProductDocument.class);
+    }
+
     private List<Product> toEntityList(Query query) {
         return mongoTemplate.find(query, ProductDocument.class).stream()
                 .map(persistenceMapper::toEntity)

@@ -18,6 +18,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -106,6 +107,25 @@ class ProductRepositoryAdapterTest {
 
         Query findQuery = captureQuery(false);
         assertEquals(-1, findQuery.getSortObject().get("stock"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void existsByCompanyAndBranchWithPositiveStockMatchesEmbeddedBranchQuantities() {
+        when(mongoTemplate.exists(any(Query.class), eq(ProductDocument.class))).thenReturn(true);
+
+        boolean result = adapter.existsByCompanyAndBranchWithPositiveStock(
+                CompanyOid.of("company-1"), "branch-1");
+
+        assertTrue(result);
+        ArgumentCaptor<Query> captor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).exists(captor.capture(), eq(ProductDocument.class));
+        Map<String, Object> queryObject = captor.getValue().getQueryObject();
+        assertEquals("company-1", queryObject.get("companyOid"));
+        Map<String, Object> branches = (Map<String, Object>) queryObject.get("branches");
+        Map<String, Object> elemMatch = (Map<String, Object>) branches.get("$elemMatch");
+        assertEquals("branch-1", elemMatch.get("branchOid"));
+        assertEquals(0, ((Map<String, Object>) elemMatch.get("quantity")).get("$gt"));
     }
 
     private Query captureQuery(boolean countQuery) {

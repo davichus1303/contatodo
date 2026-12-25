@@ -145,6 +145,18 @@ public final class User {
     }
 
     /**
+     * Deactivates the user without flagging it as deleted.
+     *
+     * @return New user instance flagged as inactive, preserving its deletion state.
+     */
+    public User deactivate() {
+        Builder builder = copyBase();
+        builder.isActive = false;
+        builder.updatedDate = LocalDateTime.now();
+        return new User(builder);
+    }
+
+    /**
      * Replaces the stored password with a new hashed value.
      *
      * @param hashedPassword Newly hashed password.
