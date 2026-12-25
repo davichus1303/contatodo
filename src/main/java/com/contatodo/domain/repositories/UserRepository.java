@@ -70,4 +70,13 @@ public interface UserRepository {
      * @return Optional user.
      */
     Optional<User> findActiveUserByEmail(String email, boolean isDelete);
+
+    /**
+     * Finds non-deleted active users associated with a branch of the given company.
+     *
+     * @param companyOid Owning company, {@code null} keeps users without a company.
+     * @param branchOid Branch identifier.
+     * @return Active users linked to that branch.
+     */
+    List<User> findActiveByCompanyAndBranchOid(CompanyOid companyOid, String branchOid);
 }

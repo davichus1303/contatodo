@@ -8,16 +8,23 @@ import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.BranchValidator;
 import com.contatodo.domain.entities.Branch;
+import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.BranchRepository;
+import com.contatodo.domain.repositories.ProductRepository;
+import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.BranchConstants;
+import com.contatodo.shared.constants.ModuleConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -31,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,6 +53,12 @@ class BranchServiceTest {
 
     @Mock
     private BranchRepository branchRepository;
+
+    @Mock
+    private ProductRepository productRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     @Mock
     private BranchMapper branchMapper;
@@ -66,6 +81,8 @@ class BranchServiceTest {
     void setUp() {
         branchService = new BranchService(
                 branchRepository,
+                productRepository,
+                userRepository,
                 branchMapper,
                 branchValidator,
                 companyService,
@@ -113,6 +130,29 @@ class BranchServiceTest {
         assertEquals(List.of(response), result);
         verify(branchRepository).findActiveByCompany(CompanyOid.of("resolved-company"));
         verify(branchRepository, never()).findAllNotDeletedByCompany(any());
+    }
+
+    @Test
+    void getActiveBranchesWorksWithoutModulePermission() {
+        when(companyService.resolveReadCompanyOid("param-company"))
+                .thenReturn(CompanyOid.of("resolved-company"));
+        when(branchRepository.findActiveByCompany(CompanyOid.of("resolved-company")))
+                .thenReturn(List.of());
+        when(branchMapper.toResponseList(List.of())).thenReturn(List.of());
+
+        branchService.getActiveBranches("param-company");
+
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
+    }
+
+    @Test
+    void getBranchesRequiresTheViewPermission() {
+        doThrow(new AccessDeniedException(AuthConstants.ACCESS_DENIED))
+                .when(modulePermissionChecker)
+                .requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.VIEW);
+
+        assertThrows(AccessDeniedException.class, () -> branchService.getBranches("param-company"));
+        verify(companyService, never()).resolveReadCompanyOid(any());
     }
 
     @Test
@@ -280,6 +320,81 @@ class BranchServiceTest {
     }
 
     @Test
+    void deleteBranchRejectsDeletionWhenAProductHasStockInTheBranch() {
+        Branch existing = branch();
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(branchValidator.requireExisting(CompanyOid.of("company-1"), "b-1")).thenReturn(existing);
+        when(productRepository.existsByCompanyAndBranchWithPositiveStock(CompanyOid.of("company-1"), "b-1"))
+                .thenReturn(true);
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> branchService.deleteBranch("b-1", "company-1")
+        );
+
+        assertEquals("BRANCH_WITH_STOCK_ERROR", exception.getMessage());
+        assertEquals(BranchConstants.BRANCH_WITH_STOCK_ERROR, exception.getMessage());
+        assertEquals(List.of(BranchConstants.BRANCH_WITH_STOCK_ERROR), exception.getDetails());
+        verify(productRepository).existsByCompanyAndBranchWithPositiveStock(CompanyOid.of("company-1"), "b-1");
+        verify(branchRepository, never()).save(any());
+        verify(userRepository, never()).findActiveByCompanyAndBranchOid(any(), any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteBranchDeactivatesAssociatedUsersAfterDeletingTheBranch() {
+        Branch existing = branch();
+        User linkedUser = user("u-1");
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(branchValidator.requireExisting(CompanyOid.of("company-1"), "b-1")).thenReturn(existing);
+        when(productRepository.existsByCompanyAndBranchWithPositiveStock(CompanyOid.of("company-1"), "b-1"))
+                .thenReturn(false);
+        when(userRepository.findActiveByCompanyAndBranchOid(CompanyOid.of("company-1"), "b-1"))
+                .thenReturn(List.of(linkedUser));
+
+        branchService.deleteBranch("b-1", "company-1");
+
+        ArgumentCaptor<Branch> branchCaptor = ArgumentCaptor.forClass(Branch.class);
+        verify(branchRepository).save(branchCaptor.capture());
+        Branch savedBranch = branchCaptor.getValue();
+        assertEquals("b-1", savedBranch.getId());
+        assertTrue(savedBranch.getIsDelete());
+        assertFalse(savedBranch.getIsActive());
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        User savedUser = userCaptor.getValue();
+        assertEquals("u-1", savedUser.getId());
+        assertFalse(savedUser.isActive());
+        assertFalse(savedUser.isDelete());
+        assertTrue(savedUser.getUpdatedDate().isAfter(linkedUser.getUpdatedDate()));
+
+        InOrder inOrder = inOrder(branchRepository, userRepository);
+        inOrder.verify(branchRepository).save(any(Branch.class));
+        inOrder.verify(userRepository).findActiveByCompanyAndBranchOid(CompanyOid.of("company-1"), "b-1");
+        inOrder.verify(userRepository).save(any(User.class));
+    }
+
+    @Test
+    void deleteBranchFormatsAUserDeactivationFailure() {
+        Branch existing = branch();
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(branchValidator.requireExisting(CompanyOid.of("company-1"), "b-1")).thenReturn(existing);
+        when(productRepository.existsByCompanyAndBranchWithPositiveStock(CompanyOid.of("company-1"), "b-1"))
+                .thenReturn(false);
+        when(userRepository.findActiveByCompanyAndBranchOid(CompanyOid.of("company-1"), "b-1"))
+                .thenReturn(List.of(user("u-1")));
+        when(userRepository.save(any(User.class))).thenThrow(new RuntimeException("database down"));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> branchService.deleteBranch("b-1", "company-1")
+        );
+
+        assertEquals(List.of(BranchConstants.DELETE_ERROR), exception.getDetails());
+    }
+
+    @Test
     void deleteBranchRejectsAMissingBranchWithoutSaving() {
         when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
         when(branchValidator.requireExisting(CompanyOid.of("company-1"), "b-9"))
@@ -332,6 +447,24 @@ class BranchServiceTest {
                 .byUserOid("user-1")
                 .isDelete(false)
                 .isActive(true)
+                .build();
+    }
+
+    private User user(String id) {
+        LocalDateTime createdDate = LocalDateTime.of(2024, 1, 1, 10, 0);
+        return User.builder()
+                .id(id)
+                .userName("ana")
+                .email("ana@example.com")
+                .password("secret")
+                .name("Ana")
+                .roleId("role-1")
+                .companyOid("company-1")
+                .branchOid("b-1")
+                .isActive(true)
+                .isDelete(false)
+                .createdDate(createdDate)
+                .updatedDate(createdDate)
                 .build();
     }
 
