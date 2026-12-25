@@ -124,7 +124,8 @@ public class DealService {
      *
      * <p>Offers are unique per product and quantity, so a product may expose
      * several tiers. The list is ordered by quantity ascending to make the
-     * pricing progression stable for consumers.</p>
+     * pricing progression stable for consumers. Any authenticated session of
+     * the company can read these offers without catalog permissions.</p>
      *
      * @param requestedCompanyOid Company identifier supplied in the request, or {@code null} to resolve from the session token.
      * @param productOid Product identifier supplied in the request.
@@ -132,7 +133,6 @@ public class DealService {
      */
     @SuppressWarnings("unchecked")
     public List<DealResponse> getOffersByProduct(String requestedCompanyOid, String productOid) {
-        modulePermissionChecker.requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.VIEW);
         dealValidator.validateRequiredString(productOid, DealConstants.PRODUCT_OID_REQUIRED);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
 
