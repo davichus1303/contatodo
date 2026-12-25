@@ -43,7 +43,7 @@ class DealValidatorTest {
     }
 
     @Test
-    void acceptsACreateRequestWithoutCompanyOid() {
+    void acceptsACreateRequestWithoutCompanyOidForSessionScopedWrites() {
         CreateDealRequest request = validCreateRequest();
         request.setCompanyOid(null);
 

@@ -30,8 +30,9 @@ public class DealValidator {
     /**
      * Validates the payload required to create a deal.
      *
-     * <p>The company identifier is optional here: when the request omits it,
-     * the service resolves the owning company from the session token.</p>
+     * <p>The owning company is resolved from the session token (or the
+     * optional request value for root sessions) by {@code CompanyService},
+     * so it is not required in the body.</p>
      *
      * @param request Create deal request.
      * @throws InvalidRequestException when required data is missing or invalid.
