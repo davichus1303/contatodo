@@ -316,6 +316,7 @@ class ProductServiceTest {
         verify(productRepository).findByCode(eq(CompanyOid.of("resolved-company")), eq("42"), isNull());
         verify(productRepository, never()).findByCode(eq(CompanyOid.of("param-company")), any(), any());
         verify(productMapper).toResponse(product);
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
     }
 
     @Test
@@ -483,6 +484,7 @@ class ProductServiceTest {
 
         verify(companyService).resolveReadCompanyOid("param-company");
         verify(productRepository).findByName(eq(CompanyOid.of("param-company")), eq("Cafe"), isNull(), isNull());
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
     }
 
     @Test
@@ -655,6 +657,7 @@ class ProductServiceTest {
         verify(companyService).resolveReadCompanyOid("param-company");
         verify(productRepository).findByBarcode(eq(CompanyOid.of("resolved-company")), eq("7501234567890"), isNull());
         verify(productMapper).toResponse(product);
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
     }
 
     @Test

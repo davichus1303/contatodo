@@ -312,7 +312,10 @@ public class ProductService {
     }
 
     /**
-     * Retrieves a product by code.
+     * Retrieves a product by code for operational lookups (sales, transfers).
+     *
+     * <p>Available to any authenticated session of the company without catalog
+     * permissions. The catalog list/page reads remain protected separately.</p>
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
      * @param requestedBranchOid Branch requested by the caller, may be null.
@@ -320,8 +323,6 @@ public class ProductService {
      * @return Product response.
      */
     public ProductResponse getProductByCode(String requestedCompanyOid, String requestedBranchOid, String code) {
-        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
-
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         Product product = productRepository.findByCode(companyOid, code, resolveBranchFilter(requestedBranchOid))
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
@@ -329,7 +330,10 @@ public class ProductService {
     }
 
     /**
-     * Retrieves a product by barcode.
+     * Retrieves a product by barcode for operational lookups (sales, transfers).
+     *
+     * <p>Available to any authenticated session of the company without catalog
+     * permissions. The catalog list/page reads remain protected separately.</p>
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
      * @param requestedBranchOid Branch requested by the caller, may be null.
@@ -337,8 +341,6 @@ public class ProductService {
      * @return Product response.
      */
     public ProductResponse getProductByBarcode(String requestedCompanyOid, String requestedBranchOid, String barcode) {
-        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
-
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         String normalizedBarcode = normalizeBarcode(barcode);
         Optional<Product> product = normalizedBarcode == null
@@ -350,7 +352,10 @@ public class ProductService {
     }
 
     /**
-     * Retrieves products by name.
+     * Retrieves products by name for operational lookups (sales, transfers).
+     *
+     * <p>Available to any authenticated session of the company without catalog
+     * permissions. The catalog list/page reads remain protected separately.</p>
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
      * @param requestedBranchOid Branch requested by the caller, may be null.
@@ -360,8 +365,6 @@ public class ProductService {
      */
     public List<ProductResponse> getProductsByName(
             String requestedCompanyOid, String requestedBranchOid, String name, Integer limit) {
-        modulePermissionChecker.requirePermission(ModuleConstants.PRODUCTS_LINK, ModulePermissionAction.VIEW);
-
         validateNameSearchLimit(limit);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         return productMapper.toResponseList(
