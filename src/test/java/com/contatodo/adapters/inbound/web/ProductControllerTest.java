@@ -1,5 +1,6 @@
 package com.contatodo.adapters.inbound.web;
 
+import com.contatodo.application.dto.response.PageResponse;
 import com.contatodo.application.dto.response.ProductResponse;
 import com.contatodo.application.dto.response.UnitOfMeasureDetailResponse;
 import com.contatodo.application.services.ProductService;
@@ -64,10 +65,33 @@ class ProductControllerTest {
     }
 
     @Test
-    void getProductByCodeReturnsOk() throws Exception {
-        when(productService.getProductByCode(any(), eq("1"))).thenReturn(productResponse());
+    void getProductsPageReturnsOkWithPageEnvelope() throws Exception {
+        when(productService.getProductsPage(any(), any(), any(), any(), eq(0), eq(10)))
+                .thenReturn(new PageResponse<>(List.of(productResponse()), 0, 10, 1, 1));
 
-        mockMvc.perform(get("/products/code/1").param("companyOid", "c1").accept(MediaType.APPLICATION_JSON))
+        mockMvc.perform(get("/products/page")
+                        .param("companyOid", "c1")
+                        .param("name", "cafe")
+                        .param("sortBy", "price")
+                        .param("sortDirection", "desc")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.content[0].id").value("p1"))
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(10))
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.totalPages").value(1));
+    }
+
+    @Test
+    void getProductByCodeReturnsOk() throws Exception {
+        when(productService.getProductByCode(any(), eq("b1"), eq("1"))).thenReturn(productResponse());
+
+        mockMvc.perform(get("/products/code/1")
+                        .param("companyOid", "c1")
+                        .param("branchOid", "b1")
+                        .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("1"));
     }
@@ -76,10 +100,11 @@ class ProductControllerTest {
     void getProductByBarcodeReturnsOk() throws Exception {
         ProductResponse response = productResponse();
         response.setBarcode("7501234567890");
-        when(productService.getProductByBarcode(any(), eq("7501234567890"))).thenReturn(response);
+        when(productService.getProductByBarcode(any(), eq("b1"), eq("7501234567890"))).thenReturn(response);
 
         mockMvc.perform(get("/products/barcode/7501234567890")
                         .param("companyOid", "c1")
+                        .param("branchOid", "b1")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.barcode").value("7501234567890"));

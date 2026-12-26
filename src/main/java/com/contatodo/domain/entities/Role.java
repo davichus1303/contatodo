@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.shared.constants.ValidationConstants;
 import com.contatodo.shared.utils.EntityValidation;
 
@@ -24,6 +25,7 @@ public final class Role {
     private final LocalDateTime updatedDate;
     private final String byUserOid;
     private final String updatedByUserOid;
+    private final CompanyOid companyOid;
 
     /**
      * Creates a role from its builder.
@@ -40,6 +42,7 @@ public final class Role {
         this.updatedDate = builder.updatedDate;
         this.byUserOid = builder.byUserOid;
         this.updatedByUserOid = builder.updatedByUserOid;
+        this.companyOid = builder.companyOid;
     }
 
     /**
@@ -105,6 +108,15 @@ public final class Role {
     }
 
     /**
+     * Gets the owning company identifier.
+     *
+     * @return Company identifier, or null for shared legacy roles.
+     */
+    public CompanyOid getCompanyOid() {
+        return companyOid;
+    }
+
+    /**
      * Creates a builder preloaded with the current state.
      *
      * @return Preloaded builder.
@@ -119,7 +131,8 @@ public final class Role {
                 .createdDate(createdDate)
                 .updatedDate(updatedDate)
                 .byUserOid(byUserOid)
-                .updatedByUserOid(updatedByUserOid);
+                .updatedByUserOid(updatedByUserOid)
+                .companyOid(companyOid);
     }
 
     /**
@@ -136,6 +149,7 @@ public final class Role {
         private LocalDateTime updatedDate;
         private String byUserOid;
         private String updatedByUserOid;
+        private CompanyOid companyOid;
 
         /**
          * Sets the identifier.
@@ -233,6 +247,17 @@ public final class Role {
          */
         public Builder updatedByUserOid(String updatedByUserOid) {
             this.updatedByUserOid = updatedByUserOid;
+            return this;
+        }
+
+        /**
+         * Sets the owning company identifier.
+         *
+         * @param companyOid Company identifier; null for shared legacy roles.
+         * @return This builder.
+         */
+        public Builder companyOid(CompanyOid companyOid) {
+            this.companyOid = companyOid;
             return this;
         }
 

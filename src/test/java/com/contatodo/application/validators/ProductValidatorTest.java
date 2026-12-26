@@ -1,5 +1,6 @@
 package com.contatodo.application.validators;
 
+import com.contatodo.application.dto.ProductBranchDto;
 import com.contatodo.application.dto.request.CreateProductRequest;
 import com.contatodo.application.dto.request.UpdateProductRequest;
 import com.contatodo.shared.constants.ProductConstants;
@@ -184,5 +185,101 @@ class ProductValidatorTest {
 
         assertTrue(exception.getDetails().stream()
                 .anyMatch(detail -> detail.contains(ProductConstants.PRODUCT_BARCODE_INVALID)));
+    }
+
+    @Test
+    void createRequestAcceptsAbsentBranches() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBranches(null);
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void createRequestAcceptsBranchesThatAddUpToTheStock() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBranches(List.of(branch("branch-1", 4), branch("branch-2", 6)));
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void createRequestRejectsAnEmptyBranchesList() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBranches(List.of());
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BRANCH_REQUIRED));
+    }
+
+    @Test
+    void createRequestRejectsABranchWithoutIdentifier() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBranches(List.of(branch("  ", 10)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BRANCH_INVALID));
+    }
+
+    @Test
+    void createRequestRejectsANegativeBranchQuantity() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBranches(List.of(branch("branch-1", -1)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BRANCH_QUANTITY_INVALID));
+    }
+
+    @Test
+    void createRequestRejectsADuplicatedBranch() {
+        CreateProductRequest request = createRequest(List.of("uom-1"));
+        request.setBranches(List.of(branch("branch-1", 4), branch("branch-1", 6)));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BRANCH_DUPLICATE));
+    }
+
+    @Test
+    void updateRequestAcceptsAbsentBranches() {
+        UpdateProductRequest request = updateRequest(List.of("uom-1"));
+        request.setBranches(null);
+
+        assertDoesNotThrow(() -> validator.validateUpdateRequest(request));
+    }
+
+    @Test
+    void updateRequestRejectsAnEmptyBranchesList() {
+        UpdateProductRequest request = updateRequest(List.of("uom-1"));
+        request.setBranches(List.of());
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateUpdateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().contains(ProductConstants.PRODUCT_BRANCH_REQUIRED));
+    }
+
+    private ProductBranchDto branch(String branchOid, Integer quantity) {
+        ProductBranchDto branch = new ProductBranchDto();
+        branch.setBranchOid(branchOid);
+        branch.setQuantity(quantity);
+        return branch;
     }
 }

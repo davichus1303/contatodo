@@ -1,14 +1,19 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.exception.InvalidEntityStateException;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
+import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.exceptions.InsufficientStockException;
 import com.contatodo.shared.utils.EntityValidation;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -37,8 +42,10 @@ public final class Product {
     private final String byUserOid;
     private final String updatedByUserOid;
     private final CompanyOid companyOid;
+    private final List<ProductBranch> branches;
     private final LocalDateTime createdDate;
     private final LocalDateTime updatedDate;
+    private final Long version;
 
     /**
      * Creates a product from its builder.
@@ -62,8 +69,10 @@ public final class Product {
         this.byUserOid = builder.byUserOid;
         this.updatedByUserOid = builder.updatedByUserOid;
         this.companyOid = builder.companyOid;
+        this.branches = builder.branches == null ? List.of() : List.copyOf(builder.branches);
         this.createdDate = builder.createdDate;
         this.updatedDate = builder.updatedDate;
+        this.version = builder.version;
     }
 
     /**
@@ -154,12 +163,34 @@ public final class Product {
         return companyOid;
     }
 
+    /**
+     * Gets the quantity of the product stored in each branch.
+     *
+     * <p>Legacy products without branches expose an empty list. Sales and
+     * acquisitions update the aggregate stock without altering these
+     * quantities.</p>
+     *
+     * @return Unmodifiable list of branch assignments.
+     */
+    public List<ProductBranch> getBranches() {
+        return branches;
+    }
+
     public LocalDateTime getCreatedDate() {
         return createdDate;
     }
 
     public LocalDateTime getUpdatedDate() {
         return updatedDate;
+    }
+
+    /**
+     * Gets the optimistic locking version carried by the persistence layer.
+     *
+     * @return Version value, or null for products never persisted.
+     */
+    public Long getVersion() {
+        return version;
     }
 
     /**
@@ -180,6 +211,71 @@ public final class Product {
     }
 
     /**
+     * Decreases the aggregate stock and the quantity stored in a branch.
+     *
+     * <p>The branch is optional: when no branch identifier is supplied the
+     * product only loses aggregate stock, preserving the pre-existing sale
+     * behavior. When it is supplied, the product must be assigned to at least
+     * one branch and the requested branch must be one of them, so the branch
+     * quantity can never be altered for a product that does not track it.</p>
+     *
+     * @param quantity Quantity to subtract.
+     * @param branchOid Branch to subtract from, ignored when null or blank.
+     * @return New product instance with updated stock, branch quantity and timestamp.
+     * @throws InsufficientStockException if the aggregate stock or the branch quantity is lower than requested.
+     * @throws InvalidEntityStateException if the product has no branches or is not assigned to the requested branch.
+     */
+    public Product decreaseStock(Integer quantity, String branchOid) {
+        return decreaseStock(quantity).decreaseBranchQuantity(branchOid, quantity);
+    }
+
+    /**
+     * Decreases the quantity of the product stored in a single branch.
+     *
+     * <p>A null or blank branch identifier leaves the product untouched. A
+     * product without branches, or without the requested branch, is rejected
+     * before its branch quantities are altered.</p>
+     *
+     * @param branchOid Branch to subtract from, ignored when null or blank.
+     * @param quantity Quantity to subtract.
+     * @return New product instance with the updated branch quantity and timestamp.
+     * @throws InsufficientStockException if the branch quantity is lower than requested.
+     * @throws InvalidEntityStateException if the product has no branches or is not assigned to the requested branch.
+     */
+    public Product decreaseBranchQuantity(String branchOid, Integer quantity) {
+        if (branchOid == null || branchOid.isBlank()) {
+            return this;
+        }
+        if (branches.isEmpty()) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_WITHOUT_BRANCHES);
+        }
+        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size());
+        boolean found = false;
+        for (ProductBranch branch : branches) {
+            if (branch.branchOid().equals(branchOid)) {
+                found = true;
+                if (branch.quantity() < quantity) {
+                    throw new InsufficientStockException(SaleConstants.INSUFFICIENT_BRANCH_STOCK);
+                }
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        branch.quantity() - quantity
+                ));
+            } else {
+                updatedBranches.add(branch);
+            }
+        }
+        if (!found) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED);
+        }
+        Builder builder = copyBase();
+        builder.branches = updatedBranches;
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
      * Increases stock by the acquired quantity.
      *
      * @param quantity Quantity to add.
@@ -188,6 +284,191 @@ public final class Product {
     public Product replenish(Integer quantity) {
         int current = stock != null ? stock : 0;
         return copyWith(current + quantity, LocalDateTime.now());
+    }
+
+    /**
+     * Increases the aggregate stock distributing the acquired quantity across
+     * the given branches.
+     *
+     * <p>The branch assignments are optional: when the list is empty the
+     * product only gains aggregate stock, preserving the pre-existing
+     * acquisition behavior. When it is supplied, the product's current stock
+     * must equal the sum of its branch quantities, keeping the branch
+     * breakdown authoritative. Every addition is summed into the matching
+     * branch, or appended as a new branch assignment when the product is not
+     * yet assigned to it; additions to the same branch are merged.</p>
+     *
+     * @param additions Branch quantities to add, expressed in base units.
+     * @return New product instance with updated stock, branch quantities and timestamp.
+     * @throws InvalidEntityStateException if the current stock does not equal the sum of the branch quantities.
+     */
+    public Product replenishBranches(List<ProductBranch> additions) {
+        int currentStock = stock != null ? stock : 0;
+        int branchTotal = branches.stream()
+                .mapToInt(ProductBranch::quantity)
+                .sum();
+        if (branchTotal != currentStock) {
+            throw new InvalidEntityStateException(ProductConstants.PRODUCT_BRANCH_STOCK_MISMATCH);
+        }
+        Map<String, ProductBranch> updatedByOid = new LinkedHashMap<>();
+        for (ProductBranch branch : branches) {
+            updatedByOid.put(branch.branchOid(), branch);
+        }
+        int addedQuantity = 0;
+        for (ProductBranch addition : additions) {
+            addedQuantity += addition.quantity();
+            ProductBranch existing = updatedByOid.get(addition.branchOid());
+            if (existing != null) {
+                updatedByOid.put(
+                        addition.branchOid(),
+                        new ProductBranch(
+                                addition.branchOid(),
+                                existing.branchName(),
+                                existing.quantity() + addition.quantity()
+                        )
+                );
+            } else {
+                updatedByOid.put(addition.branchOid(), addition);
+            }
+        }
+        Builder builder = copyBase();
+        builder.stock = currentStock + addedQuantity;
+        builder.branches = List.copyOf(updatedByOid.values());
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
+     * Moves stock between two branches without changing the aggregate stock.
+     *
+     * <p>The origin branch must be assigned to the product and hold at least
+     * the requested quantity. The destination branch is credited with the same
+     * quantity, appending a new assignment when the product is not yet
+     * assigned to it. Because the quantity only changes branch, the aggregate
+     * stock and the sum of the branch quantities stay consistent.</p>
+     *
+     * @param originBranchOid Branch to subtract from.
+     * @param destinationBranchOid Branch to credit.
+     * @param quantity Quantity to move, in base units.
+     * @param destinationBranchName Display name used when the destination assignment is created.
+     * @return New product instance with the updated branch quantities and timestamp.
+     * @throws InsufficientStockException if the origin branch quantity is lower than requested.
+     * @throws InvalidEntityStateException if the product has no branches or is not assigned to the origin branch.
+     */
+    public Product transferBranchQuantity(
+            String originBranchOid,
+            String destinationBranchOid,
+            Integer quantity,
+            String destinationBranchName
+    ) {
+        return moveBranchQuantity(originBranchOid, destinationBranchOid, quantity, destinationBranchName, true);
+    }
+
+    /**
+     * Reverts a previous branch transfer, restoring the historical quantities.
+     *
+     * <p>The origin branch is credited back with the transferred quantity,
+     * appending its assignment when it is no longer present. The destination
+     * branch is debited by the same quantity, never dropping below zero: when
+     * the stock was already consumed elsewhere the revert restores as much as
+     * is available, keeping the record as history instead of failing.</p>
+     *
+     * @param originBranchOid Branch that originally sent the stock.
+     * @param destinationBranchOid Branch that originally received the stock.
+     * @param quantity Quantity to revert, in base units.
+     * @param originBranchName Display name used when the origin assignment is recreated.
+     * @return New product instance with the reverted branch quantities and timestamp.
+     */
+    public Product revertBranchTransfer(
+            String originBranchOid,
+            String destinationBranchOid,
+            Integer quantity,
+            String originBranchName
+    ) {
+        return moveBranchQuantity(destinationBranchOid, originBranchOid, quantity, originBranchName, false);
+    }
+
+    /**
+     * Moves stock between two branches without changing the aggregate stock.
+     *
+     * <p>In strict mode the source branch must be assigned and hold at least
+     * the requested quantity, mirroring a forward transfer. In lenient mode
+     * the debit is clamped at zero and a missing source branch is ignored, so
+     * historical movements can be reverted even after the catalog changed;
+     * the credited branch is appended when absent in both modes.</p>
+     *
+     * @param sourceBranchOid Branch to debit.
+     * @param targetBranchOid Branch to credit.
+     * @param quantity Quantity to move, in base units.
+     * @param targetBranchName Display name used when the target assignment is created.
+     * @param strict Whether the source must exist with sufficient stock.
+     * @return New product instance with the updated branch quantities and timestamp.
+     * @throws InsufficientStockException if strict and the source quantity is lower than requested.
+     * @throws InvalidEntityStateException if strict and the product has no branches or is not assigned to the source branch.
+     */
+    private Product moveBranchQuantity(
+            String sourceBranchOid,
+            String targetBranchOid,
+            Integer quantity,
+            String targetBranchName,
+            boolean strict
+    ) {
+        if (branches.isEmpty()) {
+            if (strict) {
+                throw new InvalidEntityStateException(SaleConstants.PRODUCT_WITHOUT_BRANCHES);
+            }
+            return this;
+        }
+        List<ProductBranch> updatedBranches = new ArrayList<>(branches.size() + 1);
+        boolean sourceFound = false;
+        boolean targetFound = false;
+        for (ProductBranch branch : branches) {
+            if (branch.branchOid().equals(sourceBranchOid)) {
+                sourceFound = true;
+                int remaining = strict
+                        ? requireSufficientBranchStock(branch, quantity)
+                        : Math.max(0, branch.quantity() - quantity);
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        remaining
+                ));
+            } else if (branch.branchOid().equals(targetBranchOid)) {
+                targetFound = true;
+                updatedBranches.add(new ProductBranch(
+                        branch.branchOid(),
+                        branch.branchName(),
+                        branch.quantity() + quantity
+                ));
+            } else {
+                updatedBranches.add(branch);
+            }
+        }
+        if (strict && !sourceFound) {
+            throw new InvalidEntityStateException(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED);
+        }
+        if (!targetFound) {
+            updatedBranches.add(new ProductBranch(targetBranchOid, targetBranchName, quantity));
+        }
+        Builder builder = copyBase();
+        builder.branches = List.copyOf(updatedBranches);
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
+     * Validates that a branch holds enough stock and returns the remaining quantity.
+     *
+     * @param branch Branch assignment to debit.
+     * @param quantity Quantity to subtract.
+     * @return Remaining branch quantity.
+     * @throws InsufficientStockException if the branch quantity is lower than requested.
+     */
+    private int requireSufficientBranchStock(ProductBranch branch, Integer quantity) {
+        if (branch.quantity() < quantity) {
+            throw new InsufficientStockException(SaleConstants.INSUFFICIENT_BRANCH_STOCK);
+        }
+        return branch.quantity() - quantity;
     }
 
     /**
@@ -236,6 +517,36 @@ public final class Product {
         }
         Builder builder = copyBase();
         builder.unitOfMeasures = unitOfMeasures;
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
+     * Replaces the manufacturer barcode of the product.
+     *
+     * @param barcode Barcode value, normalized by the constructor; null clears it.
+     * @return New product instance with the replaced barcode and timestamp.
+     */
+    public Product withBarcode(String barcode) {
+        Builder builder = copyBase();
+        builder.barcode = barcode;
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
+     * Replaces the declared units of measure unconditionally.
+     *
+     * <p>Unlike {@link #withUnitOfMeasures(List)}, an empty result is applied
+     * so callers can prune every stale reference; a null input clears the
+     * list.</p>
+     *
+     * @param unitOfMeasures Unit of measure identifiers, may be null or empty.
+     * @return New product instance with the replaced units and timestamp.
+     */
+    public Product replaceUnitOfMeasures(List<String> unitOfMeasures) {
+        Builder builder = copyBase();
+        builder.unitOfMeasures = unitOfMeasures == null ? List.of() : unitOfMeasures;
         builder.updatedDate = LocalDateTime.now();
         return new Product(builder);
     }
@@ -296,8 +607,10 @@ public final class Product {
                 .byUserOid(byUserOid)
                 .updatedByUserOid(updatedByUserOid)
                 .companyOid(companyOid)
+                .branches(branches)
                 .createdDate(createdDate)
-                .updatedDate(updatedDate);
+                .updatedDate(updatedDate)
+                .version(version);
     }
 
     /**
@@ -321,8 +634,10 @@ public final class Product {
         private String byUserOid;
         private String updatedByUserOid;
         private CompanyOid companyOid;
+        private List<ProductBranch> branches;
         private LocalDateTime createdDate;
         private LocalDateTime updatedDate;
+        private Long version;
 
         /**
          * Sets the identifier.
@@ -501,6 +816,17 @@ public final class Product {
         }
 
         /**
+         * Sets the quantity of the product stored in each branch.
+         *
+         * @param branches Branch assignments.
+         * @return This builder.
+         */
+        public Builder branches(List<ProductBranch> branches) {
+            this.branches = branches;
+            return this;
+        }
+
+        /**
          * Sets the creation date.
          *
          * @param createdDate Creation date.
@@ -519,6 +845,17 @@ public final class Product {
          */
         public Builder updatedDate(LocalDateTime updatedDate) {
             this.updatedDate = updatedDate;
+            return this;
+        }
+
+        /**
+         * Sets the optimistic locking version.
+         *
+         * @param version Version value.
+         * @return This builder.
+         */
+        public Builder version(Long version) {
+            this.version = version;
             return this;
         }
 

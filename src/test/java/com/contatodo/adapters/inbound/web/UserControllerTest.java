@@ -1,11 +1,13 @@
 package com.contatodo.adapters.inbound.web;
 
 import com.contatodo.application.dto.request.ChangePasswordRequest;
+import com.contatodo.application.dto.request.UpdateUserRequest;
 import com.contatodo.application.dto.response.UserResponse;
 import com.contatodo.application.services.UserService;
 import com.contatodo.infrastructure.security.JwtService;
 import com.contatodo.shared.constants.UserConstants;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -18,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -135,5 +138,22 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.message").value(UserConstants.USER_PASSWORD_CHANGED));
 
         verify(userService).changePassword(any(ChangePasswordRequest.class));
+    }
+
+    @Test
+    @WithMockUser(username = "david@example.com")
+    void updateUserPassesTheBranchToTheService() throws Exception {
+        when(userService.updateUser(eq("u1"), any())).thenReturn(userResponse());
+
+        mockMvc.perform(put("/users/u1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"branch\":{\"oid\":\"branch-1\",\"name\":\"Main\"}}")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value("u1"));
+
+        ArgumentCaptor<UpdateUserRequest> captor = ArgumentCaptor.forClass(UpdateUserRequest.class);
+        verify(userService).updateUser(eq("u1"), captor.capture());
+        assertEquals("branch-1", captor.getValue().getBranch().getOid());
     }
 }

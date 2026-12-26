@@ -1,27 +1,47 @@
 package com.contatodo.application.services;
 
+import com.contatodo.application.cache.CompanyCacheKey;
+import com.contatodo.application.cache.ReadThroughCache;
+import com.contatodo.application.cursor.CursorCodec;
+import com.contatodo.application.cursor.CursorPageAssembler;
+import com.contatodo.application.dto.request.CreateSalePaymentMethodRequest;
 import com.contatodo.application.dto.request.CreateSaleProductRequest;
 import com.contatodo.application.dto.request.CreateSaleRequest;
+import com.contatodo.application.dto.response.CursorPageResponse;
+import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
+import com.contatodo.application.mapper.DealMapper;
 import com.contatodo.application.mapper.SaleMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.SaleValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
+import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.entities.Expense;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.Sale;
+import com.contatodo.domain.entities.SalePaymentMethod;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.model.Money;
+import com.contatodo.domain.repositories.DealRepository;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.domain.repositories.UserRepository;
+import com.contatodo.shared.constants.CursorConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.SaleConstants;
+import com.contatodo.shared.constants.ProductConstants;
+import com.contatodo.shared.constants.ResponseConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
+import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import com.contatodo.shared.utils.DateUtils;
 import org.springframework.stereotype.Service;
@@ -33,7 +53,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -47,14 +66,19 @@ public class SaleService {
     private final SaleRepository saleRepository;
     private final ExpenseRepository expenseRepository;
     private final ProductRepository productRepository;
+    private final DealRepository dealRepository;
     private final UserRepository userRepository;
     private final SaleValidator saleValidator;
     private final UnitOfMeasureValidator unitOfMeasureValidator;
     private final UnitOfMeasureRepository unitOfMeasureRepository;
     private final PackConversionService packConversionService;
     private final SaleMapper saleMapper;
+    private final DealMapper dealMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyService companyService;
+    private final CompanyContextProvider companyContextProvider;
+    private final ReadThroughCache readThroughCache;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a sale service.
@@ -62,39 +86,54 @@ public class SaleService {
      * @param saleRepository Sale repository port.
      * @param expenseRepository Expense repository port used by the history summary.
      * @param productRepository Product repository port.
+     * @param dealRepository Deal repository port used to join promotions on reads.
      * @param userRepository User repository port.
      * @param saleValidator Sale validator.
      * @param unitOfMeasureValidator Unit of measure validator.
      * @param unitOfMeasureRepository Unit of measure repository used to join names on reads.
      * @param packConversionService Shared pack to base unit converter.
      * @param saleMapper Sale mapper.
+     * @param dealMapper Deal mapper used to join promotions on reads.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyService Company service used to resolve the owning company.
+     * @param companyContextProvider Session context provider used to validate the sale branch.
+     * @param readThroughCache Cache used by the paginated reads and the summary.
+     * @param modulePermissionChecker Module permission checker.
      */
     public SaleService(
             SaleRepository saleRepository,
             ExpenseRepository expenseRepository,
             ProductRepository productRepository,
+            DealRepository dealRepository,
             UserRepository userRepository,
             SaleValidator saleValidator,
             UnitOfMeasureValidator unitOfMeasureValidator,
             UnitOfMeasureRepository unitOfMeasureRepository,
             PackConversionService packConversionService,
             SaleMapper saleMapper,
+            DealMapper dealMapper,
             AuthenticatedUserProvider authenticatedUserProvider,
-            CompanyService companyService
+            CompanyService companyService,
+            CompanyContextProvider companyContextProvider,
+            ReadThroughCache readThroughCache,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.saleRepository = saleRepository;
         this.expenseRepository = expenseRepository;
         this.productRepository = productRepository;
+        this.dealRepository = dealRepository;
         this.userRepository = userRepository;
         this.saleValidator = saleValidator;
         this.unitOfMeasureValidator = unitOfMeasureValidator;
         this.unitOfMeasureRepository = unitOfMeasureRepository;
         this.packConversionService = packConversionService;
         this.saleMapper = saleMapper;
+        this.dealMapper = dealMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyService = companyService;
+        this.companyContextProvider = companyContextProvider;
+        this.readThroughCache = readThroughCache;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -112,11 +151,26 @@ public class SaleService {
      * quantity multiplied by the pack size, matching the base units removed
      * from stock.</p>
      *
+     * <p>When the request carries a branch identifier, the same base quantity
+     * is also subtracted from that branch of every sold product. Products
+     * without branches, or without the requested branch, reject the sale.</p>
+     *
+     * <p>A session whose token carries a {@code branchOid} claim may only sell
+     * through that branch: a missing or different request branch is rejected.
+     * Sessions without the claim, including root, choose the branch freely.</p>
+     *
+     * <p>When the request carries payment method lines, their amounts must add
+     * up to the sale total and are stored with the sale.</p>
+     *
+     * <p>The sale number is reserved atomically per company by the repository,
+     * so concurrent sales of the same company cannot reuse it.</p>
+     *
      * @param request Create sale request.
      * @return Created sale response.
      * @throws ResourceNotFoundException when no company can be resolved, a product is missing from it or the user does not exist.
      */
     public SaleResponse createSale(CreateSaleRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.CREATE);
         saleValidator.validateCreateRequest(request);
 
         String userOid = authenticatedUserProvider.getCurrentUserOid();
@@ -124,20 +178,79 @@ public class SaleService {
                 .orElseThrow(() -> new ResourceNotFoundException(SaleConstants.USER_NOT_FOUND));
 
         CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
-        PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts());
+        String branchOid = resolveSaleBranchOid(request.getBranchOid());
+        PreparedSale preparedSale = prepareProducts(companyOid, request.getProducts(), branchOid);
 
-        Long saleNumber = generateDailySaleNumber(companyOid);
+        long saleNumber = saleRepository.nextSaleNumber(companyOid);
+        List<SalePaymentMethod> paymentMethods = toPaymentMethods(request.getPaymentMethods());
         Sale sale = Sale.place(
                 saleNumber,
                 preparedSale.products(),
                 user.getId(),
                 request.getNotes(),
-                companyOid
+                companyOid,
+                paymentMethods
         );
 
         preparedSale.updatedProducts().forEach(productRepository::save);
         Sale savedSale = saleRepository.save(sale);
+        evictSaleViews(companyOid);
         return saleMapper.toResponse(savedSale);
+    }
+
+    /**
+     * Converts the optional payment method lines of a request to domain entities.
+     *
+     * @param requestedPaymentMethods Payment method lines supplied in the request, may be null or empty.
+     * @return Payment method lines to store with the sale, or null when none were supplied.
+     */
+    private List<SalePaymentMethod> toPaymentMethods(
+            List<CreateSalePaymentMethodRequest> requestedPaymentMethods
+    ) {
+        if (requestedPaymentMethods == null || requestedPaymentMethods.isEmpty()) {
+            return null;
+        }
+        return requestedPaymentMethods.stream()
+                .map(paymentMethod -> SalePaymentMethod.builder()
+                        .oid(paymentMethod.getOid())
+                        .name(paymentMethod.getName())
+                        .amount(paymentMethod.getAmount())
+                        .build())
+                .toList();
+    }
+
+    /**
+     * Resolves the branch the sale is recorded for.
+     *
+     * <p>A session whose token carries a {@code branchOid} claim is bound to
+     * that branch: the request must repeat the same identifier or the sale is
+     * rejected. Sessions without the claim, including root and branchless
+     * users, may choose the branch through the request.</p>
+     *
+     * @param requestedBranchOid Branch identifier supplied in the request.
+     * @return Branch identifier to apply to the sale.
+     * @throws AccessDeniedException when the session branch differs from the requested one.
+     */
+    private String resolveSaleBranchOid(String requestedBranchOid) {
+        return companyContextProvider.currentBranchOid()
+                .map(sessionBranchOid -> requireMatchingBranch(sessionBranchOid, requestedBranchOid))
+                .orElse(requestedBranchOid);
+    }
+
+    /**
+     * Verifies that the requested branch matches the session branch.
+     *
+     * @param sessionBranchOid Branch identifier carried by the token.
+     * @param requestedBranchOid Branch identifier supplied in the request.
+     * @return The session branch identifier.
+     * @throws AccessDeniedException when the request omits the branch or carries a different one.
+     */
+    private String requireMatchingBranch(String sessionBranchOid, String requestedBranchOid) {
+        String requested = requestedBranchOid == null ? null : requestedBranchOid.trim();
+        if (requested == null || requested.isEmpty() || !sessionBranchOid.equals(requested)) {
+            throw new AccessDeniedException(SaleConstants.BRANCH_MISMATCH);
+        }
+        return sessionBranchOid;
     }
 
     /**
@@ -150,6 +263,7 @@ public class SaleService {
      * @return List of sale responses.
      */
     public List<SaleResponse> getTodaySales(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDate today = LocalDate.now();
         List<Sale> sales = saleRepository.findBySaleDate(companyOid, today);
@@ -168,6 +282,7 @@ public class SaleService {
      * @return List of sale responses.
      */
     public List<SaleResponse> getSalesByDateRange(String requestedCompanyOid, LocalDate startDate, LocalDate endDate) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
@@ -177,12 +292,195 @@ public class SaleService {
     }
 
     /**
+     * Retrieves one cursor page of sales by date range with an optional product name filter.
+     *
+     * <p>The same date range and company of {@link #getSalesByDateRange} are
+     * applied, but only the requested page is returned. The product filter
+     * matches any line whose product name contains the term, ignoring case.
+     * Navigation is keyset based: {@code cursor} is the opaque boundary sent
+     * back by a previous response and {@code direction} selects whether the
+     * page moves forward or backward, so no page offset is ever skipped over.
+     * Invalid parameters are rejected instead of silently falling back to
+     * defaults. Identical reads are served from the cache until a sale is
+     * registered or the hourly expiry is reached.</p>
+     *
+     * @param requestedCompanyOid Company identifier from the request, used when the session has none.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @param productName Optional product name fragment to filter by.
+     * @param sortBy Sort field: {@code date} or {@code total}.
+     * @param sortDirection Sort direction: {@code asc} or {@code desc}.
+     * @param cursor Opaque boundary cursor, null for the first page.
+     * @param direction Navigation direction: {@code next} or {@code previous}.
+     * @param size Page size.
+     * @return Cursor page of sale responses.
+     */
+    public CursorPageResponse<SaleResponse> getSalesHistoryPage(
+            String requestedCompanyOid,
+            LocalDate startDate,
+            LocalDate endDate,
+            String productName,
+            String sortBy,
+            String sortDirection,
+            String cursor,
+            String direction,
+            int size
+    ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
+        String normalizedDirection = CursorCodec.normalizeDirection(direction);
+        validateHistoryPageParams(size, sortBy, sortDirection, normalizedDirection);
+        String normalizedSortBy = normalizeHistorySortBy(sortBy);
+        boolean ascending = SaleConstants.SALES_HISTORY_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection);
+        boolean forward = CursorConstants.DIRECTION_NEXT.equals(normalizedDirection);
+        CursorCodec.Parts cursorParts = CursorCodec.decodeRequired(cursor);
+        boolean totalSort = SaleConstants.SALES_HISTORY_SORT_TOTAL.equals(normalizedSortBy);
+        Double cursorTotal = cursorParts != null && totalSort
+                ? CursorCodec.parseDouble(cursorParts.value())
+                : null;
+        LocalDateTime cursorDate = cursorParts != null && !totalSort
+                ? CursorCodec.parseDate(cursorParts.value())
+                : null;
+        String cursorId = cursorParts != null ? cursorParts.id() : null;
+
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
+        LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
+        String normalizedFilter = normalizeHistoryFilter(productName);
+        String cursorSignature = cursor != null ? cursor : "";
+        CompanyCacheKey key = CompanyCacheKey.of(
+                companyOid.value(),
+                startDateTime,
+                endDateTime,
+                normalizedFilter,
+                normalizedSortBy,
+                ascending,
+                normalizedDirection,
+                cursorSignature,
+                size
+        );
+
+        return readThroughCache.get(SaleConstants.CACHE_SALES_HISTORY_PAGE, key, () -> {
+            List<Sale> fetched = saleRepository.findCursorPageBySaleDateBetween(
+                    companyOid,
+                    startDateTime,
+                    endDateTime,
+                    normalizedFilter,
+                    normalizedSortBy,
+                    ascending,
+                    cursorTotal,
+                    cursorDate,
+                    cursorId,
+                    size + 1,
+                    forward
+            );
+            CursorPageAssembler.Assembly<Sale> assembly = CursorPageAssembler.assemble(
+                    fetched,
+                    size,
+                    forward,
+                    cursorId != null,
+                    sale -> cursorOf(sale, totalSort)
+            );
+
+            return new CursorPageResponse<>(
+                    toResponses(companyOid, assembly.content()),
+                    size,
+                    assembly.hasNext(),
+                    assembly.hasPrevious(),
+                    assembly.nextCursor(),
+                    assembly.previousCursor()
+            );
+        });
+    }
+
+    /**
+     * Builds the opaque cursor of a sale for the configured sort field.
+     *
+     * @param sale Boundary sale.
+     * @param totalSort Whether the list is sorted by total instead of date.
+     * @return Cursor carrying the sort value and the identifier.
+     */
+    private String cursorOf(Sale sale, boolean totalSort) {
+        String value = totalSort
+                ? String.valueOf(valueOrZero(sale.getTotalSalePrice()))
+                : (sale.getSaleDate() != null ? sale.getSaleDate() : LocalDateTime.now()).toString();
+        return CursorCodec.encode(value, sale.getId());
+    }
+
+
+    /**
+     * Validates the pagination and sorting parameters of the sales history page.
+     *
+     * @param size Page size.
+     * @param sortBy Sort field.
+     * @param sortDirection Sort direction.
+     * @param direction Navigation direction.
+     */
+    private void validateHistoryPageParams(int size, String sortBy, String sortDirection, String direction) {
+        List<String> errors = new ArrayList<>();
+        if (size < 1 || size > SaleConstants.SALES_HISTORY_PAGE_MAX_SIZE) {
+            errors.add(SaleConstants.SALES_HISTORY_SIZE_INVALID);
+        }
+        if (sortBy != null && !isAllowedHistorySortBy(sortBy)) {
+            errors.add(SaleConstants.SALES_HISTORY_SORT_INVALID);
+        }
+        if (sortDirection != null
+                && !SaleConstants.SALES_HISTORY_SORT_DIRECTION_ASC.equalsIgnoreCase(sortDirection)
+                && !SaleConstants.SALES_HISTORY_SORT_DIRECTION_DESC.equalsIgnoreCase(sortDirection)) {
+            errors.add(SaleConstants.SALES_HISTORY_SORT_INVALID);
+        }
+        if (!CursorConstants.DIRECTION_NEXT.equals(direction)
+                && !CursorConstants.DIRECTION_PREVIOUS.equals(direction)) {
+            errors.add(CursorConstants.DIRECTION_INVALID);
+        }
+        if (!errors.isEmpty()) {
+            throw new InvalidRequestException(ResponseConstants.VALIDATION_ERROR_MESSAGE, errors);
+        }
+    }
+
+    /**
+     * Checks whether a sort field is part of the sales history whitelist.
+     *
+     * @param sortBy Sort field supplied by the caller.
+     * @return True when the field is allowed.
+     */
+    private boolean isAllowedHistorySortBy(String sortBy) {
+        return SaleConstants.SALES_HISTORY_SORT_DATE.equalsIgnoreCase(sortBy)
+                || SaleConstants.SALES_HISTORY_SORT_TOTAL.equalsIgnoreCase(sortBy);
+    }
+
+    /**
+     * Normalizes the sales history sort field to its canonical lowercase value.
+     *
+     * @param sortBy Sort field supplied by the caller, may be null.
+     * @return Canonical sort field, {@code date} when absent.
+     */
+    private String normalizeHistorySortBy(String sortBy) {
+        if (sortBy == null) {
+            return SaleConstants.SALES_HISTORY_SORT_DATE;
+        }
+        return sortBy.toLowerCase();
+    }
+
+    /**
+     * Normalizes the optional product filter so equivalent filters share the
+     * same cache entry; the repository matches the term ignoring case.
+     *
+     * @param productName Product name fragment, may be null.
+     * @return Trimmed lowercase fragment, empty when absent.
+     */
+    private String normalizeHistoryFilter(String productName) {
+        return productName == null ? "" : productName.trim().toLowerCase();
+    }
+
+    /**
      * Computes the aggregated metrics of the sales history summary.
      *
      * <p>The same company and date range used by the history are applied to the
      * sales and the expenses, so the summary always matches the listed sales.
      * Gross profit is the revenue minus the real cost of the products sold and
-     * net profit is the gross profit minus the expenses of the range.</p>
+     * net profit is the gross profit minus the expenses of the range. Identical
+     * ranges are served from the cache until a sale or an expense is registered
+     * or the hourly expiry is reached.</p>
      *
      * @param requestedCompanyOid Company identifier from the request, used when the session has none.
      * @param startDate Start date.
@@ -194,10 +492,32 @@ public class SaleService {
             LocalDate startDate,
             LocalDate endDate
     ) {
+        modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
+        CompanyCacheKey key = CompanyCacheKey.of(companyOid.value(), startDateTime, endDateTime);
 
+        return readThroughCache.get(
+                SaleConstants.CACHE_SALES_HISTORY_SUMMARY,
+                key,
+                () -> summarizeSales(companyOid, startDateTime, endDateTime)
+        );
+    }
+
+    /**
+     * Computes the totals, gross profit and net profit of the given range.
+     *
+     * @param companyOid Owning company.
+     * @param startDateTime Effective start of the range.
+     * @param endDateTime Effective end of the range.
+     * @return Summary of the range.
+     */
+    private SaleHistorySummaryResponse summarizeSales(
+            CompanyOid companyOid,
+            LocalDateTime startDateTime,
+            LocalDateTime endDateTime
+    ) {
         List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime);
         List<Expense> expenses = expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(
                 companyOid,
@@ -225,6 +545,21 @@ public class SaleService {
     }
 
     /**
+     * Invalidates the cached views affected by a registered sale.
+     *
+     * <p>The sale changes the history and its summary, and also the stock shown
+     * by the products list.</p>
+     *
+     * @param companyOid Owning company of the sale.
+     */
+    private void evictSaleViews(CompanyOid companyOid) {
+        String companyKey = companyOid.value();
+        readThroughCache.evictCompany(SaleConstants.CACHE_SALES_HISTORY_PAGE, companyKey);
+        readThroughCache.evictCompany(SaleConstants.CACHE_SALES_HISTORY_SUMMARY, companyKey);
+        readThroughCache.evictCompany(ProductConstants.CACHE_PRODUCTS_PAGE, companyKey);
+    }
+
+    /**
      * Sums a monetary field across the given sales.
      *
      * @param sales Sales to sum.
@@ -245,8 +580,39 @@ public class SaleService {
         return saleMapper.toResponseListWithDetails(
                 sales,
                 loadUnitsOfMeasure(companyOid, sales),
-                loadProducts(companyOid, sales)
+                loadProducts(companyOid, sales),
+                loadPromotions(companyOid, sales)
         );
+    }
+
+    /**
+     * Loads the active promotions of the products referenced by the given
+     * sales, grouped by product identifier.
+     *
+     * <p>All active, non-deleted deals of the company are fetched once and
+     * filtered to the referenced products, so the join behaves like an inner
+     * join: a product line whose product has no active promotion gets an
+     * empty promotion list.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param sales Sales whose product promotions must be resolved.
+     * @return Active promotions keyed by product identifier.
+     */
+    private Map<String, List<DealResponse>> loadPromotions(CompanyOid companyOid, List<Sale> sales) {
+        Set<String> referencedOids = sales.stream()
+                .flatMap(sale -> sale.getProducts().stream())
+                .map(SaleProduct::getProductOid)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (referencedOids.isEmpty()) {
+            return Map.of();
+        }
+        return dealRepository.findActiveNotDeletedByCompany(companyOid).stream()
+                .filter(deal -> referencedOids.contains(deal.getProductOid()))
+                .collect(Collectors.groupingBy(
+                        Deal::getProductOid,
+                        Collectors.mapping(dealMapper::toResponse, Collectors.toList())
+                ));
     }
 
     /**
@@ -258,11 +624,13 @@ public class SaleService {
      *
      * @param companyOid Owning company identifier.
      * @param requestedProducts Product lines supplied in the request.
+     * @param branchOid Branch to subtract the sold quantity from, ignored when null or blank.
      * @return Sale product lines ready to be attached to the sale and the products with decreased stock.
      */
     private PreparedSale prepareProducts(
             CompanyOid companyOid,
-            List<CreateSaleProductRequest> requestedProducts
+            List<CreateSaleProductRequest> requestedProducts,
+            String branchOid
     ) {
         Map<String, Product> productsByOid = new LinkedHashMap<>();
         Map<String, UnitOfMeasure> unitsByOid = new LinkedHashMap<>();
@@ -283,7 +651,7 @@ public class SaleService {
                     product.getPackSize(),
                     SaleConstants.SALE_PACK_SIZE_REQUIRED
             );
-            Product updatedProduct = product.decreaseStock(baseQuantity);
+            Product updatedProduct = product.decreaseStock(baseQuantity, branchOid);
             productsByOid.put(request.getProductOid(), updatedProduct);
 
             products.add(buildSaleProduct(product, baseQuantity, request));
@@ -358,23 +726,6 @@ public class SaleService {
         }
         return productRepository.findByIds(companyOid, referencedOids).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity(), (first, second) -> first));
-    }
-
-    /**
-     * Generates the next daily sale number for the current company.
-     *
-     * @return Next available sale number for today.
-     */
-    private Long generateDailySaleNumber(CompanyOid companyOid) {
-        LocalDate today = LocalDate.now();
-        LocalDateTime startOfDay = DateUtils.startOfDay(today);
-        LocalDateTime endOfDay = DateUtils.endOfDay(today);
-
-        Optional<Long> highestSaleNumber = saleRepository.findBySaleDateBetween(companyOid, startOfDay, endOfDay)
-                .stream()
-                .map(Sale::getSaleNumber)
-                .max(Long::compareTo);
-        return highestSaleNumber.map(number -> number + 1).orElse(1L);
     }
 
     private record PreparedSale(List<SaleProduct> products, List<Product> updatedProducts) {

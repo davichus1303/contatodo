@@ -7,6 +7,7 @@ import com.contatodo.application.dto.response.UnitOfMeasureDetailResponse;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ProductBranch;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -51,6 +52,7 @@ class ProductMapperTest {
                 .unitPublicCost(15.0)
                 .isActive(true)
                 .byUserOid("user-1")
+                .branches(List.of(new ProductBranch("branch-1", "Centro", 10)))
                 .build();
     }
 
@@ -60,7 +62,8 @@ class ProductMapperTest {
                 createRequest(List.of("uom-1", "uom-2")),
                 "42",
                 "user-1",
-                CompanyOid.of("company-1")
+                CompanyOid.of("company-1"),
+                List.of()
         );
 
         assertEquals(List.of("uom-1", "uom-2"), product.getUnitOfMeasures());
@@ -72,7 +75,8 @@ class ProductMapperTest {
                 createRequest(List.of("uom-1")),
                 "42",
                 "user-1",
-                CompanyOid.of("company-1")
+                CompanyOid.of("company-1"),
+                List.of()
         );
 
         assertEquals(12, product.getPackSize());
@@ -83,14 +87,14 @@ class ProductMapperTest {
         UpdateProductRequest request = new UpdateProductRequest();
         request.setPackSize(24);
 
-        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1", null);
 
         assertEquals(24, updated.getPackSize());
     }
 
     @Test
     void applyUpdateKeepsTheExistingPackSizeWhenOmitted() {
-        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1", null);
 
         assertEquals(12, updated.getPackSize());
     }
@@ -100,14 +104,14 @@ class ProductMapperTest {
         UpdateProductRequest request = new UpdateProductRequest();
         request.setUnitOfMeasures(List.of("uom-2", "uom-3"));
 
-        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1", null);
 
         assertEquals(List.of("uom-2", "uom-3"), updated.getUnitOfMeasures());
     }
 
     @Test
     void applyUpdateKeepsExistingUnitsOfMeasureWhenOmitted() {
-        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1", null);
 
         assertEquals(List.of("uom-1"), updated.getUnitOfMeasures());
     }
@@ -117,7 +121,7 @@ class ProductMapperTest {
         UpdateProductRequest request = new UpdateProductRequest();
         request.setUnitOfMeasures(List.of());
 
-        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1", null);
 
         assertEquals(List.of("uom-1"), updated.getUnitOfMeasures());
     }
@@ -141,7 +145,7 @@ class ProductMapperTest {
         CreateProductRequest request = createRequest(List.of("uom-1"));
         request.setBarcode("7501234567890");
 
-        Product product = mapper.toEntity(request, "42", "user-1", CompanyOid.of("company-1"));
+        Product product = mapper.toEntity(request, "42", "user-1", CompanyOid.of("company-1"), List.of());
 
         assertEquals("7501234567890", product.getBarcode());
     }
@@ -151,14 +155,14 @@ class ProductMapperTest {
         UpdateProductRequest request = new UpdateProductRequest();
         request.setBarcode("7509876543210");
 
-        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1", null);
 
         assertEquals("7509876543210", updated.getBarcode());
     }
 
     @Test
     void applyUpdateKeepsExistingBarcodeWhenOmitted() {
-        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1", null);
 
         assertEquals("7501234567890", updated.getBarcode());
     }
@@ -168,7 +172,7 @@ class ProductMapperTest {
         UpdateProductRequest request = new UpdateProductRequest();
         request.setBarcode("  ");
 
-        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1");
+        Product updated = mapper.applyUpdate(existingProduct(), request, "editor-1", null);
 
         assertNull(updated.getBarcode());
     }
@@ -178,6 +182,47 @@ class ProductMapperTest {
         ProductResponse response = mapper.toResponse(existingProduct());
 
         assertEquals("7501234567890", response.getBarcode());
+    }
+
+    @Test
+    void toEntityMapsResolvedBranches() {
+        List<ProductBranch> branches = List.of(new ProductBranch("branch-1", "Centro", 10));
+
+        Product product = mapper.toEntity(
+                createRequest(List.of("uom-1")),
+                "42",
+                "user-1",
+                CompanyOid.of("company-1"),
+                branches
+        );
+
+        assertEquals(branches, product.getBranches());
+    }
+
+    @Test
+    void applyUpdateReplacesBranchesWhenResolved() {
+        List<ProductBranch> branches = List.of(new ProductBranch("branch-2", "Norte", 8));
+
+        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1", branches);
+
+        assertEquals(branches, updated.getBranches());
+    }
+
+    @Test
+    void applyUpdateKeepsExistingBranchesWhenNotProvided() {
+        Product updated = mapper.applyUpdate(existingProduct(), new UpdateProductRequest(), "editor-1", null);
+
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 10)), updated.getBranches());
+    }
+
+    @Test
+    void toResponseExposesBranches() {
+        ProductResponse response = mapper.toResponse(existingProduct());
+
+        assertEquals(1, response.getBranches().size());
+        assertEquals("branch-1", response.getBranches().get(0).getBranchOid());
+        assertEquals("Centro", response.getBranches().get(0).getBranchName());
+        assertEquals(10, response.getBranches().get(0).getQuantity());
     }
 
     @Test

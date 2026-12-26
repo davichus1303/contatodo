@@ -1,9 +1,11 @@
 package com.contatodo.adapters.inbound.web;
 
 import com.contatodo.application.dto.request.CreateSaleRequest;
+import com.contatodo.application.dto.response.CursorPageResponse;
 import com.contatodo.application.dto.response.SaleHistorySummaryResponse;
 import com.contatodo.application.dto.response.SaleResponse;
 import com.contatodo.application.services.SaleService;
+import com.contatodo.shared.constants.CursorConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.response.ApiResponse;
@@ -82,6 +84,42 @@ public class SaleController {
             @RequestParam LocalDate startDate,
             @RequestParam LocalDate endDate) {
         List<SaleResponse> sales = saleService.getSalesByDateRange(companyOid, startDate, endDate);
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, sales);
+    }
+
+    /**
+     * Retrieves one cursor page of sales by date range with an optional product name filter.
+     *
+     * <p>The owning company comes from the session token; when the session has
+     * none, the {@code companyOid} parameter is used instead. The product filter
+     * matches any sale line whose product name contains the term, ignoring
+     * case. Navigation is keyset based: send back the {@code nextCursor} or
+     * {@code previousCursor} of a response.</p>
+     *
+     * @param companyOid Owning company, used when the session has no company claim.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @param productName Optional product name fragment to filter by.
+     * @param sortBy Sort field: {@code date} or {@code total}.
+     * @param sortDirection Sort direction: {@code asc} or {@code desc}.
+     * @param cursor Opaque boundary cursor, absent for the first page.
+     * @param direction Navigation direction: {@code next} or {@code previous}.
+     * @param size Page size.
+     * @return Cursor page of sales.
+     */
+    @GetMapping("/date-range/page")
+    public ResponseEntity<ApiResponse<CursorPageResponse<SaleResponse>>> getSalesHistoryPage(
+            @RequestParam(required = false) String companyOid,
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate,
+            @RequestParam(required = false) String productName,
+            @RequestParam(defaultValue = SaleConstants.SALES_HISTORY_SORT_DATE) String sortBy,
+            @RequestParam(defaultValue = SaleConstants.SALES_HISTORY_SORT_DIRECTION_DESC) String sortDirection,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = CursorConstants.DIRECTION_NEXT) String direction,
+            @RequestParam(defaultValue = SaleConstants.SALES_HISTORY_PAGE_DEFAULT_SIZE) int size) {
+        CursorPageResponse<SaleResponse> sales = saleService.getSalesHistoryPage(
+                companyOid, startDate, endDate, productName, sortBy, sortDirection, cursor, direction, size);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, sales);
     }
 

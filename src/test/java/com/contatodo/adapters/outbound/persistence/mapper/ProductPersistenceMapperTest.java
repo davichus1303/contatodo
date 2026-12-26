@@ -1,7 +1,9 @@
 package com.contatodo.adapters.outbound.persistence.mapper;
 
+import com.contatodo.adapters.outbound.persistence.document.ProductBranchDocument;
 import com.contatodo.adapters.outbound.persistence.document.ProductDocument;
 import com.contatodo.domain.entities.Product;
+import com.contatodo.domain.model.ProductBranch;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -36,6 +38,7 @@ class ProductPersistenceMapperTest {
                 .urlPhoto("http://example.com/photo.jpg")
                 .isActive(true)
                 .byUserOid("user-1")
+                .branches(List.of(new ProductBranch("branch-1", "Centro", 10)))
                 .createdDate(now)
                 .updatedDate(now)
                 .build();
@@ -56,6 +59,10 @@ class ProductPersistenceMapperTest {
         assertEquals("http://example.com/photo.jpg", document.getUrlPhoto());
         assertEquals(true, document.getIsActive());
         assertEquals("user-1", document.getByUserOid());
+        assertEquals(1, document.getBranches().size());
+        assertEquals("branch-1", document.getBranches().get(0).getBranchOid());
+        assertEquals("Centro", document.getBranches().get(0).getBranchName());
+        assertEquals(10, document.getBranches().get(0).getQuantity());
         assertEquals(now, document.getCreatedDate());
         assertEquals(now, document.getUpdatedDate());
     }
@@ -78,6 +85,7 @@ class ProductPersistenceMapperTest {
         document.setUrlPhoto("http://example.com/photo.jpg");
         document.setIsActive(true);
         document.setByUserOid("user-1");
+        document.setBranches(List.of(branchDocument("branch-1", "Centro", 10)));
         document.setCreatedDate(now);
         document.setUpdatedDate(now);
 
@@ -97,6 +105,7 @@ class ProductPersistenceMapperTest {
         assertEquals("http://example.com/photo.jpg", product.getUrlPhoto());
         assertEquals(true, product.getIsActive());
         assertEquals("user-1", product.getByUserOid());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 10)), product.getBranches());
         assertEquals(now, product.getCreatedDate());
         assertEquals(now, product.getUpdatedDate());
     }
@@ -135,6 +144,16 @@ class ProductPersistenceMapperTest {
     }
 
     @Test
+    void toEntityDefaultsNullBranchesToAnEmptyList() {
+        ProductDocument document = new ProductDocument();
+        document.setName("Cafe");
+
+        Product product = mapper.toEntity(document);
+
+        assertTrue(product.getBranches().isEmpty());
+    }
+
+    @Test
     void roundTripPreservesData() {
         LocalDateTime now = LocalDateTime.now();
         Product original = Product.builder()
@@ -152,6 +171,7 @@ class ProductPersistenceMapperTest {
                 .urlPhoto("http://example.com/photo.jpg")
                 .isActive(true)
                 .byUserOid("user-1")
+                .branches(List.of(new ProductBranch("branch-1", "Centro", 10)))
                 .createdDate(now)
                 .updatedDate(now)
                 .build();
@@ -173,5 +193,14 @@ class ProductPersistenceMapperTest {
         assertEquals(original.getUrlPhoto(), roundTripped.getUrlPhoto());
         assertEquals(original.getIsActive(), roundTripped.getIsActive());
         assertEquals(original.getByUserOid(), roundTripped.getByUserOid());
+        assertEquals(original.getBranches(), roundTripped.getBranches());
+    }
+
+    private ProductBranchDocument branchDocument(String branchOid, String branchName, Integer quantity) {
+        ProductBranchDocument document = new ProductBranchDocument();
+        document.setBranchOid(branchOid);
+        document.setBranchName(branchName);
+        document.setQuantity(quantity);
+        return document;
     }
 }

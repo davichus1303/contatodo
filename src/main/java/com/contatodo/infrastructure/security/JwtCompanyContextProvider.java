@@ -43,6 +43,17 @@ public class JwtCompanyContextProvider implements CompanyContextProvider {
      * {@inheritDoc}
      */
     @Override
+    public Optional<String> currentBranchOid() {
+        String branchOid = jwtService.getClaim(AuthConstants.JWT_CLAIM_BRANCH_OID);
+        return branchOid != null && !branchOid.isBlank()
+                ? Optional.of(branchOid)
+                : Optional.empty();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public boolean isRoot() {
         return currentCompanyOid().isEmpty()
                 && AuthConstants.ROOT_ROLE_CLAIM.equals(jwtService.getClaim(AuthConstants.JWT_CLAIM_ROLE));

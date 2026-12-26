@@ -11,7 +11,9 @@ import java.util.List;
  * MongoDB document for products.
  *
  * <p>The barcode is unique inside a company. Products without a barcode are
- * excluded from the partial index so several of them can coexist.</p>
+ * excluded from the partial index so several of them can coexist. The product
+ * page filters by company and can be sorted by name, price or stock, so each
+ * sort field has its own compound index.</p>
  */
 @Document(collection = "products")
 @CompoundIndex(
@@ -19,6 +21,18 @@ import java.util.List;
         def = "{'companyOid': 1, 'barcode': 1}",
         unique = true,
         partialFilter = "{ \"barcode\": { \"$type\": \"string\" } }"
+)
+@CompoundIndex(
+        name = "company_name",
+        def = "{'companyOid': 1, 'name': 1}"
+)
+@CompoundIndex(
+        name = "company_unit_public_cost",
+        def = "{'companyOid': 1, 'unitPublicCost': 1}"
+)
+@CompoundIndex(
+        name = "company_stock",
+        def = "{'companyOid': 1, 'stock': 1}"
 )
 public class ProductDocument {
 
@@ -39,8 +53,10 @@ public class ProductDocument {
     private String byUserOid;
     private String updatedByUserOid;
     private String companyOid;
+    private List<ProductBranchDocument> branches;
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
+    private Long version;
 
     public String getId() {
         return id;
@@ -184,5 +200,21 @@ public class ProductDocument {
 
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    public List<ProductBranchDocument> getBranches() {
+        return branches;
+    }
+
+    public void setBranches(List<ProductBranchDocument> branches) {
+        this.branches = branches;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

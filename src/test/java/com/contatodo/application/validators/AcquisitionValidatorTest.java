@@ -74,6 +74,28 @@ class AcquisitionValidatorTest {
     }
 
     @Test
+    void createRequestAcceptsABarcodeWithinTheMaximumLength() {
+        CreateAcquisitionRequest request = request("uom-1");
+        request.setBarcode("7501234567890");
+
+        assertDoesNotThrow(() -> validator.validateCreateRequest(request));
+    }
+
+    @Test
+    void createRequestRejectsABarcodeLongerThanTheMaximumLength() {
+        CreateAcquisitionRequest request = request("uom-1");
+        request.setBarcode("x".repeat(65));
+
+        InvalidRequestException exception = assertThrows(
+                InvalidRequestException.class,
+                () -> validator.validateCreateRequest(request)
+        );
+
+        assertTrue(exception.getDetails().stream()
+                .anyMatch(detail -> detail.contains("Product barcode is invalid.")));
+    }
+
+    @Test
     void nonInventoryAffectingRequestAcceptsAnAcquisitionWithAUnitOfMeasure() {
         assertDoesNotThrow(() -> validator.validateNonInventoryAffectingRequest(request("uom-1")));
     }

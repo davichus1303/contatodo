@@ -1,5 +1,7 @@
 package com.contatodo.application.dto.request;
 
+import com.contatodo.application.dto.ProductBranchDto;
+
 import java.util.List;
 
 /**
@@ -10,6 +12,7 @@ public class CreateAcquisitionRequest {
     private String acquisitionTypeOid;
     private String productName;
     private String description;
+    private String barcode;
     private List<String> unitOfMeasures;
     private String unitOfMeasure;
     private String unitOfMeasureOid;
@@ -21,6 +24,8 @@ public class CreateAcquisitionRequest {
     private String supplierName;
     private String invoiceNumber;
     private String observations;
+    private String branchOid;
+    private List<ProductBranchDto> branches;
 
     public CreateAcquisitionRequest() {
     }
@@ -49,6 +54,28 @@ public class CreateAcquisitionRequest {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    /**
+     * Gets the manufacturer barcode captured for a brand-new product.
+     *
+     * <p>Optional. Only applies when the acquisition creates the product;
+     * ignored when the product already exists because its attributes are
+     * read-only.</p>
+     *
+     * @return Barcode value, or null when omitted.
+     */
+    public String getBarcode() {
+        return barcode;
+    }
+
+    /**
+     * Sets the manufacturer barcode captured for a brand-new product.
+     *
+     * @param barcode Barcode value.
+     */
+    public void setBarcode(String barcode) {
+        this.barcode = barcode;
     }
 
     /**
@@ -185,6 +212,53 @@ public class CreateAcquisitionRequest {
 
     public void setObservations(String observations) {
         this.observations = observations;
+    }
+
+    /**
+     * Gets the branch the acquired quantity is assigned to.
+     *
+     * <p>Optional. When present, the acquired base quantity is also added to
+     * that branch of the product, keeping the sum of the branch quantities
+     * equal to the product stock.</p>
+     *
+     * @return Branch identifier, or null when omitted.
+     */
+    public String getBranchOid() {
+        return branchOid;
+    }
+
+    /**
+     * Sets the branch the acquired quantity is assigned to.
+     *
+     * @param branchOid Branch identifier.
+     */
+    public void setBranchOid(String branchOid) {
+        this.branchOid = branchOid;
+    }
+
+    /**
+     * Gets the branch distribution of the acquired quantity.
+     *
+     * <p>Optional. When present, each entry assigns part of the acquired
+     * quantity to a branch; quantities are expressed in the acquisition unit
+     * and their sum must equal {@link #getQuantity()}. The acquired base
+     * quantity is then added to every listed branch of the product, keeping
+     * the sum of the branch quantities equal to the product stock. Only
+     * applies to inventory-affecting acquisitions.</p>
+     *
+     * @return Branch assignments, or null when omitted.
+     */
+    public List<ProductBranchDto> getBranches() {
+        return branches;
+    }
+
+    /**
+     * Sets the branch distribution of the acquired quantity.
+     *
+     * @param branches Branch assignments.
+     */
+    public void setBranches(List<ProductBranchDto> branches) {
+        this.branches = branches;
     }
 
     /**

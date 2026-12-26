@@ -4,6 +4,7 @@ import com.contatodo.adapters.outbound.persistence.document.RoleDocument;
 import com.contatodo.adapters.outbound.persistence.document.RolePermissionDocument;
 import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.entities.RolePermission;
+import com.contatodo.domain.model.CompanyOid;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -30,6 +31,7 @@ public class RolePersistenceMapper implements PersistenceMapper<RoleDocument, Ro
         document.setUpdatedDate(role.getUpdatedDate());
         document.setByUserOid(role.getByUserOid());
         document.setUpdatedByUserOid(role.getUpdatedByUserOid());
+        document.setCompanyOid(role.getCompanyOid() != null ? role.getCompanyOid().value() : null);
 
         List<RolePermissionDocument> permissionDocuments = role.getPermissions().stream()
                 .map(RolePersistenceMapper::toPermissionDocument)
@@ -60,6 +62,8 @@ public class RolePersistenceMapper implements PersistenceMapper<RoleDocument, Ro
                 .updatedDate(document.getUpdatedDate())
                 .byUserOid(document.getByUserOid())
                 .updatedByUserOid(document.getUpdatedByUserOid())
+                .companyOid(document.getCompanyOid() != null && !document.getCompanyOid().isBlank()
+                        ? CompanyOid.of(document.getCompanyOid()) : null)
                 .build();
     }
 

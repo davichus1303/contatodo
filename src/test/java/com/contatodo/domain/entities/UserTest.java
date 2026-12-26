@@ -66,6 +66,24 @@ class UserTest {
     }
 
     @Test
+    void deactivateFlagsUserInactiveWithoutMarkingItDeleted() {
+        User original = User.builder()
+                .userName("david")
+                .email("david@example.com")
+                .password("secret")
+                .name("David")
+                .updatedDate(java.time.LocalDateTime.of(2024, 1, 1, 10, 0))
+                .build();
+        User deactivated = original.deactivate();
+
+        assertTrue(original.isActive());
+        assertFalse(deactivated.isActive());
+        assertFalse(deactivated.isDelete());
+        assertEquals(original.getEmail(), deactivated.getEmail());
+        assertTrue(deactivated.getUpdatedDate().isAfter(original.getUpdatedDate()));
+    }
+
+    @Test
     void changePasswordReplacesTheHashAndRecordsTheUpdater() {
         User updated = activeUser().changePassword("new-hash", "user-1");
 

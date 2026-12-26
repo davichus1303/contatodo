@@ -15,6 +15,8 @@ public class UpdateRoleRequest {
 
     private Boolean isActive;
 
+    private String companyOid;
+
     /**
      * Creates an empty update role request.
      */
@@ -56,5 +58,13 @@ public class UpdateRoleRequest {
 
     public void setIsActive(Boolean isActive) {
         this.isActive = isActive;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
     }
 }

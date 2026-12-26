@@ -9,6 +9,7 @@ public class UpdateAcquisitionTypeRequest {
     private String description;
     private Boolean isActive;
     private Boolean affectsInventory;
+    private String companyOid;
 
     public UpdateAcquisitionTypeRequest() {
     }
@@ -43,5 +44,13 @@ public class UpdateAcquisitionTypeRequest {
 
     public void setAffectsInventory(Boolean affectsInventory) {
         this.affectsInventory = affectsInventory;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
     }
 }

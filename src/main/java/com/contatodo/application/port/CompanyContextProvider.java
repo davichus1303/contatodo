@@ -22,6 +22,13 @@ public interface CompanyContextProvider {
     Optional<CompanyOid> currentCompanyOid();
 
     /**
+     * Returns the branch identifier carried by the session token.
+     *
+     * @return Empty when the session has no branch claim.
+     */
+    Optional<String> currentBranchOid();
+
+    /**
      * Returns whether the current user is root.
      *
      * @return True when the current user has role {@code ROOT} and no company.
