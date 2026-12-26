@@ -12,6 +12,7 @@ public class CreateAcquisitionRequest {
     private String acquisitionTypeOid;
     private String productName;
     private String description;
+    private String barcode;
     private List<String> unitOfMeasures;
     private String unitOfMeasure;
     private String unitOfMeasureOid;
@@ -53,6 +54,28 @@ public class CreateAcquisitionRequest {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    /**
+     * Gets the manufacturer barcode captured for a brand-new product.
+     *
+     * <p>Optional. Only applies when the acquisition creates the product;
+     * ignored when the product already exists because its attributes are
+     * read-only.</p>
+     *
+     * @return Barcode value, or null when omitted.
+     */
+    public String getBarcode() {
+        return barcode;
+    }
+
+    /**
+     * Sets the manufacturer barcode captured for a brand-new product.
+     *
+     * @param barcode Barcode value.
+     */
+    public void setBarcode(String barcode) {
+        this.barcode = barcode;
     }
 
     /**

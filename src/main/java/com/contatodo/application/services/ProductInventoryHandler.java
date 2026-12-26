@@ -7,12 +7,14 @@ import com.contatodo.domain.entities.Acquisition;
 import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.ProductCostHistory;
+import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.Money;
 import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductCostHistoryRepository;
 import com.contatodo.domain.repositories.ProductRepository;
+import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.shared.constants.AcquisitionConstants;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.ResponseConstants;
@@ -24,6 +26,9 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Applies the inventory side effects of an acquisition.
@@ -42,6 +47,7 @@ public class ProductInventoryHandler {
     private final ProductRepository productRepository;
     private final ProductCostHistoryRepository productCostHistoryRepository;
     private final BranchRepository branchRepository;
+    private final UnitOfMeasureRepository unitOfMeasureRepository;
     private final ProductValidator productValidator;
     private final PackConversionService packConversionService;
 
@@ -51,6 +57,7 @@ public class ProductInventoryHandler {
      * @param productRepository Product repository port.
      * @param productCostHistoryRepository Product cost history repository port.
      * @param branchRepository Branch repository port used to resolve the optional branch.
+     * @param unitOfMeasureRepository Unit of measure repository port used to prune deleted units.
      * @param productValidator Product validator reused for unit of measure rules.
      * @param packConversionService Shared pack to base unit converter.
      */
@@ -58,12 +65,14 @@ public class ProductInventoryHandler {
             ProductRepository productRepository,
             ProductCostHistoryRepository productCostHistoryRepository,
             BranchRepository branchRepository,
+            UnitOfMeasureRepository unitOfMeasureRepository,
             ProductValidator productValidator,
             PackConversionService packConversionService
     ) {
         this.productRepository = productRepository;
         this.productCostHistoryRepository = productCostHistoryRepository;
         this.branchRepository = branchRepository;
+        this.unitOfMeasureRepository = unitOfMeasureRepository;
         this.productValidator = productValidator;
         this.packConversionService = packConversionService;
     }
@@ -122,7 +131,8 @@ public class ProductInventoryHandler {
                     request, userOid, companyOid, effectivePackSize, baseQuantity, branchAdditions);
         }
 
-        return replenishExistingProduct(existingProduct, request, effectivePackSize, baseQuantity, branchAdditions);
+        return replenishExistingProduct(
+                existingProduct, request, effectivePackSize, baseQuantity, branchAdditions, companyOid);
     }
 
     /**
@@ -274,6 +284,7 @@ public class ProductInventoryHandler {
      * @param packSize Effective pack size used to convert the acquisition.
      * @param baseQuantity Quantity added to inventory in base units.
      * @param branchAdditions Resolved branch quantities to add, empty when omitted.
+     * @param companyOid Owning company identifier used to resolve the unit catalog.
      * @return Outcome describing the updated product.
      */
     private InventoryOutcome replenishExistingProduct(
@@ -281,14 +292,16 @@ public class ProductInventoryHandler {
             CreateAcquisitionRequest request,
             Integer packSize,
             Integer baseQuantity,
-            List<ProductBranch> branchAdditions
+            List<ProductBranch> branchAdditions,
+            CompanyOid companyOid
     ) {
         Double averageUnitRealCost = calculateAverageUnitRealCostIncludingNew(
                 existingProduct.getId(),
                 request.getRealCost(),
                 baseQuantity
         );
-        Product preparedProduct = backfillUnitOfMeasures(existingProduct, request)
+        Product preparedProduct = applyBarcodeUpdate(
+                        syncUnitOfMeasures(existingProduct, request, companyOid), request, companyOid)
                 .withPackSize(packSize);
         Product replenishedProduct = branchAdditions.isEmpty()
                 ? preparedProduct.replenish(baseQuantity)
@@ -305,6 +318,68 @@ public class ProductInventoryHandler {
                 packSize,
                 baseQuantity
         );
+    }
+
+    /**
+     * Synchronizes the units of an existing product with the acquisition.
+     *
+     * <p>Declared units that no longer exist as active units of the company
+     * are removed from the product. When every declared unit was removed — or
+     * the product declares none — the acquisition units are associated
+     * instead, so the product never keeps references to deleted units while
+     * staying usable for future acquisitions.</p>
+     *
+     * @param existingProduct Product found by name and owner.
+     * @param request Create acquisition request.
+     * @param companyOid Owning company identifier used to resolve the catalog.
+     * @return Product with pruned or backfilled units.
+     */
+    private Product syncUnitOfMeasures(
+            Product existingProduct,
+            CreateAcquisitionRequest request,
+            CompanyOid companyOid
+    ) {
+        List<String> declared = existingProduct.getUnitOfMeasures();
+        if (declared.isEmpty()) {
+            return backfillUnitOfMeasures(existingProduct, request);
+        }
+
+        Set<String> activeOids = unitOfMeasureRepository.findActiveByCompany(companyOid).stream()
+                .map(UnitOfMeasure::getId)
+                .collect(Collectors.toSet());
+        List<String> retained = declared.stream().filter(activeOids::contains).toList();
+        if (retained.size() == declared.size()) {
+            return existingProduct;
+        }
+        if (!retained.isEmpty()) {
+            return existingProduct.replaceUnitOfMeasures(retained);
+        }
+        return backfillUnitOfMeasures(existingProduct.replaceUnitOfMeasures(List.of()), request);
+    }
+
+    /**
+     * Applies the barcode captured by the acquisition to an existing product.
+     *
+     * <p>Absent, blank or unchanged barcodes leave the product untouched; a
+     * new value must not collide with the barcode of another product of the
+     * company.</p>
+     *
+     * @param product Product being replenished.
+     * @param request Create acquisition request.
+     * @param companyOid Owning company identifier.
+     * @return Product with the updated barcode, or the same instance.
+     */
+    private Product applyBarcodeUpdate(
+            Product product,
+            CreateAcquisitionRequest request,
+            CompanyOid companyOid
+    ) {
+        String normalizedBarcode = normalizeBarcode(request.getBarcode());
+        if (normalizedBarcode == null || normalizedBarcode.equals(product.getBarcode())) {
+            return product;
+        }
+        validateBarcodeAvailable(companyOid, normalizedBarcode, product.getId());
+        return product.withBarcode(normalizedBarcode);
     }
 
     /**
@@ -369,6 +444,7 @@ public class ProductInventoryHandler {
             Integer baseQuantity,
             List<ProductBranch> branchAdditions
     ) {
+        validateBarcodeAvailable(companyOid, request.getBarcode());
         Double averageUnitRealCost = Money.of(request.getRealCost()).divide(baseQuantity).toDouble();
         Product savedProduct = productRepository.save(
                 buildProduct(request, userOid, companyOid, averageUnitRealCost, packSize, baseQuantity, branchAdditions)
@@ -444,6 +520,7 @@ public class ProductInventoryHandler {
                 .packSize(packSize)
                 .stock(baseQuantity)
                 .code(generateNextProductCode(companyOid))
+                .barcode(request.getBarcode())
                 .realCost(request.getRealCost())
                 .unitRealCost(averageUnitRealCost)
                 .unitPublicCost(request.getUnitPublicCost())
@@ -454,6 +531,63 @@ public class ProductInventoryHandler {
                 .createdDate(now)
                 .updatedDate(now)
                 .build();
+    }
+
+    /**
+     * Ensures the barcode captured for a new product is not already used by
+     * another product of the company.
+     *
+     * <p>Absent or blank barcodes are allowed and never collide.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param barcode Barcode supplied in the request, may be null.
+     */
+    private void validateBarcodeAvailable(CompanyOid companyOid, String barcode) {
+        validateBarcodeAvailable(companyOid, barcode, null);
+    }
+
+    /**
+     * Ensures the barcode is not already used by another product of the
+     * company, optionally excluding the product being updated.
+     *
+     * @param companyOid Owning company identifier.
+     * @param barcode Barcode supplied in the request, may be null.
+     * @param excludedProductOid Product allowed to keep the barcode, may be null.
+     */
+    private void validateBarcodeAvailable(
+            CompanyOid companyOid,
+            String barcode,
+            String excludedProductOid
+    ) {
+        String normalizedBarcode = normalizeBarcode(barcode);
+        if (normalizedBarcode == null) {
+            return;
+        }
+        Optional<Product> barcodeOwner = productRepository
+                .findByBarcode(companyOid, normalizedBarcode, null);
+        boolean usedByAnotherProduct = barcodeOwner
+                .map(owner -> !owner.getId().equals(excludedProductOid))
+                .orElse(false);
+        if (usedByAnotherProduct) {
+            throw new InvalidRequestException(
+                    ResponseConstants.VALIDATION_ERROR_MESSAGE,
+                    List.of(ProductConstants.PRODUCT_BARCODE_ALREADY_EXISTS)
+            );
+        }
+    }
+
+    /**
+     * Trims the barcode and collapses blank values to null.
+     *
+     * @param barcode Raw barcode value.
+     * @return Normalized barcode, or null when absent.
+     */
+    private String normalizeBarcode(String barcode) {
+        if (barcode == null) {
+            return null;
+        }
+        String trimmed = barcode.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /**

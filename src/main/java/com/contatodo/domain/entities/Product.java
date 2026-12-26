@@ -522,6 +522,36 @@ public final class Product {
     }
 
     /**
+     * Replaces the manufacturer barcode of the product.
+     *
+     * @param barcode Barcode value, normalized by the constructor; null clears it.
+     * @return New product instance with the replaced barcode and timestamp.
+     */
+    public Product withBarcode(String barcode) {
+        Builder builder = copyBase();
+        builder.barcode = barcode;
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
+     * Replaces the declared units of measure unconditionally.
+     *
+     * <p>Unlike {@link #withUnitOfMeasures(List)}, an empty result is applied
+     * so callers can prune every stale reference; a null input clears the
+     * list.</p>
+     *
+     * @param unitOfMeasures Unit of measure identifiers, may be null or empty.
+     * @return New product instance with the replaced units and timestamp.
+     */
+    public Product replaceUnitOfMeasures(List<String> unitOfMeasures) {
+        Builder builder = copyBase();
+        builder.unitOfMeasures = unitOfMeasures == null ? List.of() : unitOfMeasures;
+        builder.updatedDate = LocalDateTime.now();
+        return new Product(builder);
+    }
+
+    /**
      * Recalculates costs using a new weighted average real unit cost.
      *
      * <p>The total real cost becomes the average multiplied by current
