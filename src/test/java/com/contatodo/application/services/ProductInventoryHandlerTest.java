@@ -7,12 +7,14 @@ import com.contatodo.domain.entities.Acquisition;
 import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.ProductCostHistory;
+import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.exception.InvalidEntityStateException;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.domain.repositories.BranchRepository;
 import com.contatodo.domain.repositories.ProductCostHistoryRepository;
 import com.contatodo.domain.repositories.ProductRepository;
+import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.shared.constants.AcquisitionConstants;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
@@ -32,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,6 +55,9 @@ class ProductInventoryHandlerTest {
     @Mock
     private BranchRepository branchRepository;
 
+    @Mock
+    private UnitOfMeasureRepository unitOfMeasureRepository;
+
     private ProductInventoryHandler handler;
 
     @BeforeEach
@@ -60,9 +66,23 @@ class ProductInventoryHandlerTest {
                 productRepository,
                 productCostHistoryRepository,
                 branchRepository,
+                unitOfMeasureRepository,
                 new ProductValidator(new FieldValidator()),
                 new PackConversionService()
         );
+        lenient().when(unitOfMeasureRepository.findActiveByCompany(any()))
+                .thenReturn(List.of(activeUnit("uom-existing"), activeUnit("uom-1"), activeUnit("uom-acq")));
+    }
+
+    private UnitOfMeasure activeUnit(String id) {
+        return UnitOfMeasure.builder()
+                .id(id)
+                .name(id)
+                .abrev(id)
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .build();
     }
 
     private CreateAcquisitionRequest request(Double realCost, Integer quantity) {
@@ -86,6 +106,21 @@ class ProductInventoryHandlerTest {
                 .id("p-1")
                 .name("Cafe")
                 .unitOfMeasures(List.of("uom-existing"))
+                .stock(4)
+                .code("7")
+                .realCost(40.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .isActive(true)
+                .byUserOid("user-1")
+                .build();
+    }
+
+    private Product existingProductWithUnits(List<String> unitOfMeasures) {
+        return Product.builder()
+                .id("p-1")
+                .name("Cafe")
+                .unitOfMeasures(unitOfMeasures)
                 .stock(4)
                 .code("7")
                 .realCost(40.0)
@@ -199,6 +234,102 @@ class ProductInventoryHandlerTest {
     }
 
     @Test
+    void applyToInventoryCreatesProductWithTheAcquiredBarcode() {
+        when(productRepository.findByNameAndIsActiveTrue("Cafe")).thenReturn(Optional.empty());
+        when(productRepository.findAll(any(CompanyOid.class))).thenReturn(List.of());
+        when(productRepository.findByBarcode(any(), any(), any())).thenReturn(Optional.empty());
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CreateAcquisitionRequest request = request(50.0, 5);
+        request.setBarcode("  7501234567890  ");
+
+        handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals("7501234567890", captor.getValue().getBarcode());
+    }
+
+    @Test
+    void applyToInventoryRejectsABarcodeAlreadyUsedByAnotherProduct() {
+        when(productRepository.findByNameAndIsActiveTrue("Cafe")).thenReturn(Optional.empty());
+        when(productRepository.findByBarcode(any(), any(), any()))
+                .thenReturn(Optional.of(existingProduct()));
+
+        CreateAcquisitionRequest request = request(50.0, 5);
+        request.setBarcode("7501234567890");
+
+        assertThrows(
+                InvalidRequestException.class,
+                () -> handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false)
+        );
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void applyToInventoryUpdatesTheBarcodeOfAnExistingProduct() {
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProduct()));
+        when(productRepository.findByBarcode(any(), any(), any())).thenReturn(Optional.empty());
+        when(productCostHistoryRepository.findByProductOid("p-1")).thenReturn(List.of());
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CreateAcquisitionRequest request = request(60.0, 6);
+        request.setBarcode("  750999888777  ");
+
+        handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals("750999888777", captor.getValue().getBarcode());
+    }
+
+    @Test
+    void applyToInventoryKeepsTheBarcodeWhenTheAcquisitionDoesNotChangeIt() {
+        Product product = existingProduct().withBarcode("750999888777");
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(product));
+        when(productCostHistoryRepository.findByProductOid("p-1")).thenReturn(List.of());
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CreateAcquisitionRequest request = request(60.0, 6);
+        request.setBarcode("750999888777");
+
+        handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false);
+
+        verify(productRepository, never()).findByBarcode(any(), any(), any());
+    }
+
+    @Test
+    void applyToInventoryRejectsAnUpdatedBarcodeAlreadyUsedByAnotherProduct() {
+        Product barcodeOwner = Product.builder()
+                .id("p-2")
+                .name("Otro")
+                .barcode("750999888777")
+                .stock(1)
+                .code("8")
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(12.0)
+                .isActive(true)
+                .byUserOid("user-1")
+                .build();
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProduct()));
+        when(productRepository.findByBarcode(any(), any(), any()))
+                .thenReturn(Optional.of(barcodeOwner));
+
+        CreateAcquisitionRequest request = request(60.0, 6);
+        request.setBarcode("750999888777");
+
+        assertThrows(
+                InvalidRequestException.class,
+                () -> handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false)
+        );
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
     void applyToInventoryCreatesProductWithTheAcquiredPackSize() {
         CreateAcquisitionRequest request = request(120.0, 2);
         request.setPackSize(12);
@@ -286,6 +417,37 @@ class ProductInventoryHandlerTest {
         assertEquals(100.0, captor.getValue().getRealCost());
         assertEquals(20.0, captor.getValue().getUnitPublicCost());
         assertEquals(List.of("uom-existing"), captor.getValue().getUnitOfMeasures());
+    }
+
+    @Test
+    void applyToInventoryRemovesDeclaredUnitsThatAreNoLongerActive() {
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProductWithUnits(List.of("uom-existing", "uom-deleted"))));
+        when(productCostHistoryRepository.findByProductOid("p-1")).thenReturn(List.of());
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        handler.applyToInventory(request(60.0, 6), "user-1", CompanyOid.of("company-1"), false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(List.of("uom-existing"), captor.getValue().getUnitOfMeasures());
+    }
+
+    @Test
+    void applyToInventoryBackfillsTheAcquisitionUnitWhenEveryDeclaredUnitWasRemoved() {
+        CreateAcquisitionRequest request = request(60.0, 6, null);
+        when(productRepository.findByNameAndIsActiveTrue("Cafe"))
+                .thenReturn(Optional.of(existingProductWithUnits(List.of("uom-deleted"))));
+        when(unitOfMeasureRepository.findActiveByCompany(any()))
+                .thenReturn(List.of(activeUnit("uom-acq")));
+        when(productCostHistoryRepository.findByProductOid("p-1")).thenReturn(List.of());
+        when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(List.of("uom-acq"), captor.getValue().getUnitOfMeasures());
     }
 
     @Test
