@@ -486,9 +486,8 @@ public class ProductService {
      * @param branch Newly created branch.
      */
     public void transferProductsToNewBranch(CompanyOid companyOid, Branch branch) {
-        List<Product> products = productRepository.findAll(companyOid);
+        List<Product> products = productRepository.findAllWithoutBranches(companyOid);
         List<Product> productsToUpdate = products.stream()
-                .filter(product -> product.getBranches() == null || product.getBranches().isEmpty())
                 .map(product -> addBranchToProduct(product, branch))
                 .toList();
         if (productsToUpdate.isEmpty()) {

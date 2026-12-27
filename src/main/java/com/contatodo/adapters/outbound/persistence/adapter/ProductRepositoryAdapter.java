@@ -137,6 +137,20 @@ public class ProductRepositoryAdapter implements ProductRepository {
      * {@inheritDoc}
      */
     @Override
+    public List<Product> findAllWithoutBranches(CompanyOid companyOid) {
+        Query query = companyQuery(companyOid);
+        query.addCriteria(new Criteria().orOperator(
+                Criteria.where("branches").exists(false),
+                Criteria.where("branches").is(null),
+                Criteria.where("branches").size(0)
+        ));
+        return toEntityList(query);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public PageResult<Product> findPage(
             CompanyOid companyOid,
             String name,

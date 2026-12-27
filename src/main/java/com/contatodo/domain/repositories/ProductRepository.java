@@ -71,6 +71,14 @@ public interface ProductRepository {
     List<Product> findAll(CompanyOid companyOid);
 
     /**
+     * Finds products of the company that have no branch assignments.
+     *
+     * @param companyOid Owning company, {@code null} keeps products without a company.
+     * @return Products without branch assignments.
+     */
+    List<Product> findAllWithoutBranches(CompanyOid companyOid);
+
+    /**
      * Finds a page of products for the given company.
      *
      * <p>When {@code name} is not blank, only products whose name contains it
