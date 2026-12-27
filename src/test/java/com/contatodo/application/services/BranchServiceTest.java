@@ -75,6 +75,9 @@ class BranchServiceTest {
     @Mock
     private ModulePermissionChecker modulePermissionChecker;
 
+    @Mock
+    private ProductService productService;
+
     private BranchService branchService;
 
     @BeforeEach
@@ -87,7 +90,8 @@ class BranchServiceTest {
                 branchValidator,
                 companyService,
                 authenticatedUserProvider,
-                modulePermissionChecker
+                modulePermissionChecker,
+                productService
         );
         lenient().when(companyService.resolveTargetCompanyOid(any(), any())).thenAnswer(invocation -> {
             CompanyOid sourceCompanyOid = invocation.getArgument(0);
@@ -224,6 +228,67 @@ class BranchServiceTest {
         );
 
         assertEquals(List.of(BranchConstants.CREATE_ERROR), exception.getDetails());
+    }
+
+    @Test
+    void createBranchTransfersProductsWhenFlagIsTrue() {
+        CreateBranchRequest request = createRequest();
+        request.setTransferProducts(true);
+        Branch entity = branch();
+        Branch saved = branch();
+        BranchResponse response = response();
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(branchRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Downtown"))
+                .thenReturn(Optional.empty());
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
+        when(branchMapper.toEntity(request, "company-1", "user-1")).thenReturn(entity);
+        when(branchRepository.save(entity)).thenReturn(saved);
+        when(branchMapper.toResponse(saved)).thenReturn(response);
+
+        BranchResponse result = branchService.createBranch(request);
+
+        assertEquals(response, result);
+        verify(productService).transferProductsToNewBranch(CompanyOid.of("company-1"), saved);
+    }
+
+    @Test
+    void createBranchDoesNotTransferProductsWhenFlagIsFalse() {
+        CreateBranchRequest request = createRequest();
+        request.setTransferProducts(false);
+        Branch entity = branch();
+        Branch saved = branch();
+        BranchResponse response = response();
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(branchRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Downtown"))
+                .thenReturn(Optional.empty());
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
+        when(branchMapper.toEntity(request, "company-1", "user-1")).thenReturn(entity);
+        when(branchRepository.save(entity)).thenReturn(saved);
+        when(branchMapper.toResponse(saved)).thenReturn(response);
+
+        branchService.createBranch(request);
+
+        verify(productService, never()).transferProductsToNewBranch(any(), any());
+    }
+
+    @Test
+    void createBranchDoesNotTransferProductsWhenFlagIsNull() {
+        CreateBranchRequest request = createRequest();
+        request.setTransferProducts(null);
+        Branch entity = branch();
+        Branch saved = branch();
+        BranchResponse response = response();
+        when(companyService.resolveRequiredCompanyOid("company-1")).thenReturn(CompanyOid.of("company-1"));
+        when(branchRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Downtown"))
+                .thenReturn(Optional.empty());
+        when(authenticatedUserProvider.getCurrentUserOid()).thenReturn("user-1");
+        when(branchMapper.toEntity(request, "company-1", "user-1")).thenReturn(entity);
+        when(branchRepository.save(entity)).thenReturn(saved);
+        when(branchMapper.toResponse(saved)).thenReturn(response);
+
+        branchService.createBranch(request);
+
+        verify(productService, never()).transferProductsToNewBranch(any(), any());
     }
 
     @Test

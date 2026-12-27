@@ -96,7 +96,7 @@ class MongoPersistenceRoundTripTest {
 
         Product saved = productRepository.save(product);
         Optional<Product> reloaded = productRepository.findByCode(
-                CompanyOid.of("company-roundtrip"), "9998", null);
+                CompanyOid.of("company-roundtrip"), "9998", null, false);
 
         assertTrue(reloaded.isPresent());
         assertEquals(saved.getId(), reloaded.get().getId());
@@ -108,7 +108,8 @@ class MongoPersistenceRoundTripTest {
         Optional<Product> byBarcode = productRepository.findByBarcode(
                 CompanyOid.of("company-roundtrip"),
                 "7501234567890",
-                null
+                null,
+                false
         );
         assertTrue(byBarcode.isPresent());
         assertEquals(saved.getId(), byBarcode.get().getId());
@@ -116,7 +117,8 @@ class MongoPersistenceRoundTripTest {
         Optional<Product> otherCompany = productRepository.findByBarcode(
                 CompanyOid.of("other-company"),
                 "7501234567890",
-                null
+                null,
+                false
         );
         assertTrue(otherCompany.isEmpty());
     }

@@ -1,6 +1,7 @@
 package com.contatodo.infrastructure.config;
 
 import com.contatodo.domain.exception.InvalidEntityStateException;
+import com.contatodo.shared.constants.GlobalConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.AuthenticationException;
@@ -147,6 +148,23 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles transaction errors and maps unsupported-transactions to a stable code.
+     *
+     * @param exception Transaction exception.
+     * @return 500 response with a stable error code when transactions are unsupported.
+     */
+    @ExceptionHandler(org.springframework.transaction.TransactionException.class)
+    public ResponseEntity<ErrorResponse> handleTransactionException(
+            org.springframework.transaction.TransactionException exception) {
+        if (isTransactionNotSupported(exception)) {
+            log.error(GlobalConstants.TRANSACTIONS_NOT_SUPPORTED_LOG, exception);
+            return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.DB_TRANSACTIONS_NOT_SUPPORTED, List.of());
+        }
+        log.error(GlobalConstants.UNHANDLED_TRANSACTION_LOG, exception);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.VALIDATION_ERROR_MESSAGE, List.of());
+    }
+
+    /**
      * Handles unexpected exceptions. The original cause is logged for
      * observability; only an opaque message reaches the client.
      *
@@ -155,8 +173,30 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception exception) {
+        if (isTransactionNotSupported(exception)) {
+            log.error(GlobalConstants.TRANSACTIONS_NOT_SUPPORTED_LOG, exception);
+            return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.DB_TRANSACTIONS_NOT_SUPPORTED, List.of());
+        }
         log.error("Unhandled exception while processing request", exception);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.VALIDATION_ERROR_MESSAGE, List.of());
+    }
+
+    /**
+     * Checks whether the exception chain indicates that MongoDB transactions are not supported.
+     *
+     * @param exception Exception to inspect.
+     * @return {@code true} when any cause message contains the unsupported-transactions marker.
+     */
+    private boolean isTransactionNotSupported(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.toLowerCase().contains(GlobalConstants.TRANSACTIONS_NOT_SUPPORTED_MARKER)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     /**

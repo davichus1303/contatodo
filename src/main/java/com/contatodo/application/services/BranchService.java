@@ -20,6 +20,7 @@ import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.utils.PersistenceErrorTranslator;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -37,6 +38,7 @@ public class BranchService {
     private final CompanyService companyService;
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final ModulePermissionChecker modulePermissionChecker;
+    private final ProductService productService;
 
     /**
      * Creates a branch service.
@@ -49,6 +51,7 @@ public class BranchService {
      * @param companyService Company service used to resolve the owning company.
      * @param authenticatedUserProvider Authenticated user provider.
      * @param modulePermissionChecker Module permission checker.
+     * @param productService Product service used to transfer products to a new branch.
      */
     public BranchService(
             BranchRepository branchRepository,
@@ -58,7 +61,8 @@ public class BranchService {
             BranchValidator branchValidator,
             CompanyService companyService,
             AuthenticatedUserProvider authenticatedUserProvider,
-            ModulePermissionChecker modulePermissionChecker
+            ModulePermissionChecker modulePermissionChecker,
+            ProductService productService
     ) {
         this.branchRepository = branchRepository;
         this.productRepository = productRepository;
@@ -68,6 +72,7 @@ public class BranchService {
         this.companyService = companyService;
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.modulePermissionChecker = modulePermissionChecker;
+        this.productService = productService;
     }
 
     /**
@@ -105,12 +110,15 @@ public class BranchService {
      *
      * <p>A branch is unique by name inside its company. Deleted branches do not
      * reserve their name, so only non-deleted branches are checked. Persistence
-     * failures are formatted and propagated to the global exception handler.</p>
+     * failures are formatted and propagated to the global exception handler.
+     * When requested, existing company products are transferred to the new
+     * branch as part of the same transaction.</p>
      *
      * @param request Create branch request.
      * @return Created branch response.
      * @throws InvalidRequestException when the name already exists or the branch cannot be saved.
      */
+    @Transactional
     public BranchResponse createBranch(CreateBranchRequest request) {
         modulePermissionChecker.requirePermission(ModuleConstants.BRANCH_LINK, ModulePermissionAction.CREATE);
         branchValidator.validateCreateRequest(request);
@@ -130,6 +138,11 @@ public class BranchService {
         );
         Branch savedBranch = PersistenceErrorTranslator.translate(
                 () -> branchRepository.save(branch), BranchConstants.CREATE_ERROR);
+
+        if (Boolean.TRUE.equals(request.getTransferProducts())) {
+            productService.transferProductsToNewBranch(companyOid, savedBranch);
+        }
+
         return branchMapper.toResponse(savedBranch);
     }
 

@@ -9,6 +9,7 @@ public class CreateBranchRequest {
     private String ubication;
     private String phoneNumber;
     private String companyOid;
+    private Boolean transferProducts;
 
     public CreateBranchRequest() {
     }
@@ -43,5 +44,13 @@ public class CreateBranchRequest {
 
     public void setCompanyOid(String companyOid) {
         this.companyOid = companyOid;
+    }
+
+    public Boolean getTransferProducts() {
+        return transferProducts;
+    }
+
+    public void setTransferProducts(Boolean transferProducts) {
+        this.transferProducts = transferProducts;
     }
 }
