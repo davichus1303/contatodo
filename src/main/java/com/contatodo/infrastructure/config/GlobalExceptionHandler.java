@@ -181,6 +181,12 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.VALIDATION_ERROR_MESSAGE, List.of());
     }
 
+    /**
+     * Checks whether the exception chain indicates that MongoDB transactions are not supported.
+     *
+     * @param exception Exception to inspect.
+     * @return {@code true} when any cause message contains the unsupported-transactions marker.
+     */
     private boolean isTransactionNotSupported(Throwable exception) {
         Throwable current = exception;
         while (current != null) {
