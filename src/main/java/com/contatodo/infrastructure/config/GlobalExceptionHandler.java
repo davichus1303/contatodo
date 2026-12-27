@@ -147,6 +147,23 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles transaction errors and maps unsupported-transactions to a stable code.
+     *
+     * @param exception Transaction exception.
+     * @return 500 response with a stable error code when transactions are unsupported.
+     */
+    @ExceptionHandler(org.springframework.transaction.TransactionException.class)
+    public ResponseEntity<ErrorResponse> handleTransactionException(
+            org.springframework.transaction.TransactionException exception) {
+        if (isTransactionNotSupported(exception)) {
+            log.error("Database transactions are not supported by the MongoDB deployment", exception);
+            return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.DB_TRANSACTIONS_NOT_SUPPORTED, List.of());
+        }
+        log.error("Unhandled transaction exception while processing request", exception);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.VALIDATION_ERROR_MESSAGE, List.of());
+    }
+
+    /**
      * Handles unexpected exceptions. The original cause is logged for
      * observability; only an opaque message reaches the client.
      *
@@ -155,8 +172,24 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception exception) {
+        if (isTransactionNotSupported(exception)) {
+            log.error("Database transactions are not supported by the MongoDB deployment", exception);
+            return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.DB_TRANSACTIONS_NOT_SUPPORTED, List.of());
+        }
         log.error("Unhandled exception while processing request", exception);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.VALIDATION_ERROR_MESSAGE, List.of());
+    }
+
+    private boolean isTransactionNotSupported(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.toLowerCase().contains("transactions are not supported")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     /**

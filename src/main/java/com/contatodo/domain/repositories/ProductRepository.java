@@ -22,6 +22,14 @@ public interface ProductRepository {
     Product save(Product product);
 
     /**
+     * Saves a batch of products.
+     *
+     * @param products Products to save.
+     * @return Saved products.
+     */
+    List<Product> saveAll(List<Product> products);
+
+    /**
      * Finds a product by identifier.
      *
      * @param id Product identifier.
@@ -93,9 +101,10 @@ public interface ProductRepository {
      * @param companyOid Owning company, {@code null} keeps products without a company.
      * @param code Product code.
      * @param branchOid Branch to scope the stock check to, {@code null} or blank disables the filter.
+     * @param onlyWithStock When {@code true}, excludes products whose aggregate stock is not greater than zero.
      * @return Optional product.
      */
-    Optional<Product> findByCode(CompanyOid companyOid, String code, String branchOid);
+    Optional<Product> findByCode(CompanyOid companyOid, String code, String branchOid, boolean onlyWithStock);
 
     /**
      * Finds a product by barcode for the given company.
@@ -103,9 +112,11 @@ public interface ProductRepository {
      * @param companyOid Owning company, {@code null} keeps products without a company.
      * @param barcode Manufacturer barcode.
      * @param branchOid Branch to scope the stock check to, {@code null} or blank disables the filter.
+     * @param onlyWithStock When {@code true}, excludes products whose aggregate stock is not greater than zero.
      * @return Optional product.
      */
-    Optional<Product> findByBarcode(CompanyOid companyOid, String barcode, String branchOid);
+    Optional<Product> findByBarcode(
+            CompanyOid companyOid, String barcode, String branchOid, boolean onlyWithStock);
 
     /**
      * Finds products by name for the given company.
@@ -115,9 +126,11 @@ public interface ProductRepository {
      * @param limit Maximum number of results, {@code null} or a value lower than 1
      *              returns every match.
      * @param branchOid Branch to scope the stock check to, {@code null} or blank disables the filter.
+     * @param onlyWithStock When {@code true}, excludes products whose aggregate stock is not greater than zero.
      * @return List of products.
      */
-    List<Product> findByName(CompanyOid companyOid, String name, Integer limit, String branchOid);
+    List<Product> findByName(
+            CompanyOid companyOid, String name, Integer limit, String branchOid, boolean onlyWithStock);
 
     /**
      * Finds the product with the highest code.
@@ -151,4 +164,12 @@ public interface ProductRepository {
      * @return {@code true} when at least one product holds more than zero units in the branch.
      */
     boolean existsByCompanyAndBranchWithPositiveStock(CompanyOid companyOid, String branchOid);
+
+    /**
+     * Checks whether any product of the company has no branch assignments.
+     *
+     * @param companyOid Owning company, {@code null} keeps products without a company.
+     * @return {@code true} when at least one product has no branches assigned.
+     */
+    boolean existsByCompanyWithoutBranches(CompanyOid companyOid);
 }

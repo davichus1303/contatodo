@@ -70,6 +70,22 @@ public class ProductRepositoryAdapter implements ProductRepository {
      * {@inheritDoc}
      */
     @Override
+    public List<Product> saveAll(List<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return List.of();
+        }
+        List<ProductDocument> documents = products.stream()
+                .map(persistenceMapper::toDocument)
+                .toList();
+        return productMongoRepository.saveAll(documents).stream()
+                .map(persistenceMapper::toEntity)
+                .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Optional<Product> findById(String id) {
         Query query = buildBaseQuery();
         query.addCriteria(Criteria.where("_id").is(id));
@@ -162,10 +178,11 @@ public class ProductRepositoryAdapter implements ProductRepository {
      * {@inheritDoc}
      */
     @Override
-    public Optional<Product> findByCode(CompanyOid companyOid, String code, String branchOid) {
+    public Optional<Product> findByCode(
+            CompanyOid companyOid, String code, String branchOid, boolean onlyWithStock) {
         Query query = companyQuery(companyOid);
         query.addCriteria(Criteria.where("code").is(code));
-        applyBranchAvailability(query, branchOid);
+        applyStockAvailability(query, branchOid, onlyWithStock);
         ProductDocument document = mongoTemplate.findOne(query, ProductDocument.class);
         return document != null ? Optional.of(persistenceMapper.toEntity(document)) : Optional.empty();
     }
@@ -174,10 +191,11 @@ public class ProductRepositoryAdapter implements ProductRepository {
      * {@inheritDoc}
      */
     @Override
-    public Optional<Product> findByBarcode(CompanyOid companyOid, String barcode, String branchOid) {
+    public Optional<Product> findByBarcode(
+            CompanyOid companyOid, String barcode, String branchOid, boolean onlyWithStock) {
         Query query = companyQuery(companyOid);
         query.addCriteria(Criteria.where("barcode").is(barcode));
-        applyBranchAvailability(query, branchOid);
+        applyStockAvailability(query, branchOid, onlyWithStock);
         ProductDocument document = mongoTemplate.findOne(query, ProductDocument.class);
         return document != null ? Optional.of(persistenceMapper.toEntity(document)) : Optional.empty();
     }
@@ -196,7 +214,8 @@ public class ProductRepositoryAdapter implements ProductRepository {
      *         search term is blank.
      */
     @Override
-    public List<Product> findByName(CompanyOid companyOid, String name, Integer limit, String branchOid) {
+    public List<Product> findByName(
+            CompanyOid companyOid, String name, Integer limit, String branchOid, boolean onlyWithStock) {
         String normalizedName = name != null ? name.trim() : "";
         if (normalizedName.isEmpty()) {
             return List.of();
@@ -204,7 +223,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
 
         Query query = companyQuery(companyOid);
         query.addCriteria(Criteria.where("name").regex(Pattern.quote(normalizedName), "i"));
-        applyBranchAvailability(query, branchOid);
+        applyStockAvailability(query, branchOid, onlyWithStock);
         query.with(Sort.by(Sort.Direction.ASC, "name"));
         if (limit != null && limit > 0) {
             query.limit(limit);
@@ -257,6 +276,20 @@ public class ProductRepositoryAdapter implements ProductRepository {
         return mongoTemplate.exists(query, ProductDocument.class);
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean existsByCompanyWithoutBranches(CompanyOid companyOid) {
+        Query query = companyQuery(companyOid);
+        query.addCriteria(new Criteria().orOperator(
+                Criteria.where("branches").exists(false),
+                Criteria.where("branches").is(null),
+                Criteria.where("branches").size(0)
+        ));
+        return mongoTemplate.exists(query, ProductDocument.class);
+    }
+
     private List<Product> toEntityList(Query query) {
         return mongoTemplate.find(query, ProductDocument.class).stream()
                 .map(persistenceMapper::toEntity)
@@ -274,6 +307,36 @@ public class ProductRepositoryAdapter implements ProductRepository {
      */
     private Query companyQuery(CompanyOid companyOid) {
         return Query.query(Criteria.where("companyOid").is(companyOid != null ? companyOid.value() : null));
+    }
+
+    /**
+     * Restricts the query to products with positive stock when requested by sales.
+     *
+     * <p>When {@code onlyWithStock} is {@code false} the branch availability
+     * filter keeps its existing behavior so acquisitions and transfers can still
+     * locate products with zero stock (including legacy untracked products).
+     * When it is {@code true} the aggregate stock must be greater than zero. If a
+     * branch is also provided, stock must exist in that specific branch (no
+     * legacy-untracked fallback), so a product is never offered for sale in a
+     * branch that does not hold it.</p>
+     *
+     * @param query Query to restrict.
+     * @param branchOid Branch identifier, {@code null} or blank disables the branch filter.
+     * @param onlyWithStock Whether to require stock greater than zero for sales lookups.
+     */
+    private void applyStockAvailability(Query query, String branchOid, boolean onlyWithStock) {
+        if (!onlyWithStock) {
+            applyBranchAvailability(query, branchOid);
+            return;
+        }
+
+        query.addCriteria(Criteria.where("stock").gt(0));
+        if (branchOid == null || branchOid.isBlank()) {
+            return;
+        }
+
+        query.addCriteria(Criteria.where("branches").elemMatch(
+                Criteria.where("branchOid").is(branchOid).and("quantity").gt(0)));
     }
 
     /**

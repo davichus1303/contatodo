@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -237,7 +238,7 @@ class ProductInventoryHandlerTest {
     void applyToInventoryCreatesProductWithTheAcquiredBarcode() {
         when(productRepository.findByNameAndIsActiveTrue("Cafe")).thenReturn(Optional.empty());
         when(productRepository.findAll(any(CompanyOid.class))).thenReturn(List.of());
-        when(productRepository.findByBarcode(any(), any(), any())).thenReturn(Optional.empty());
+        when(productRepository.findByBarcode(any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
         when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         CreateAcquisitionRequest request = request(50.0, 5);
@@ -253,7 +254,7 @@ class ProductInventoryHandlerTest {
     @Test
     void applyToInventoryRejectsABarcodeAlreadyUsedByAnotherProduct() {
         when(productRepository.findByNameAndIsActiveTrue("Cafe")).thenReturn(Optional.empty());
-        when(productRepository.findByBarcode(any(), any(), any()))
+        when(productRepository.findByBarcode(any(), any(), any(), anyBoolean()))
                 .thenReturn(Optional.of(existingProduct()));
 
         CreateAcquisitionRequest request = request(50.0, 5);
@@ -270,7 +271,7 @@ class ProductInventoryHandlerTest {
     void applyToInventoryUpdatesTheBarcodeOfAnExistingProduct() {
         when(productRepository.findByNameAndIsActiveTrue("Cafe"))
                 .thenReturn(Optional.of(existingProduct()));
-        when(productRepository.findByBarcode(any(), any(), any())).thenReturn(Optional.empty());
+        when(productRepository.findByBarcode(any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
         when(productCostHistoryRepository.findByProductOid("p-1")).thenReturn(List.of());
         when(productRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -297,7 +298,7 @@ class ProductInventoryHandlerTest {
 
         handler.applyToInventory(request, "user-1", CompanyOid.of("company-1"), false);
 
-        verify(productRepository, never()).findByBarcode(any(), any(), any());
+        verify(productRepository, never()).findByBarcode(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -316,7 +317,7 @@ class ProductInventoryHandlerTest {
                 .build();
         when(productRepository.findByNameAndIsActiveTrue("Cafe"))
                 .thenReturn(Optional.of(existingProduct()));
-        when(productRepository.findByBarcode(any(), any(), any()))
+        when(productRepository.findByBarcode(any(), any(), any(), anyBoolean()))
                 .thenReturn(Optional.of(barcodeOwner));
 
         CreateAcquisitionRequest request = request(60.0, 6);

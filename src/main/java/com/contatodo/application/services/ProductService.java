@@ -14,6 +14,7 @@ import com.contatodo.application.port.CompanyContextProvider;
 import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.ProductValidator;
 import com.contatodo.application.validators.UnitOfMeasureValidator;
+import com.contatodo.domain.entities.Branch;
 import com.contatodo.domain.entities.Product;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
@@ -315,16 +316,21 @@ public class ProductService {
      * Retrieves a product by code for operational lookups (sales, transfers).
      *
      * <p>Available to any authenticated session of the company without catalog
-     * permissions. The catalog list/page reads remain protected separately.</p>
+     * permissions. The catalog list/page reads remain protected separately.
+     * Sales passes {@code onlyWithStock = true} so products with zero stock are
+     * never offered for sale.</p>
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
      * @param requestedBranchOid Branch requested by the caller, may be null.
      * @param code Product code.
+     * @param onlyWithStock Whether to exclude products without stock greater than zero.
      * @return Product response.
      */
-    public ProductResponse getProductByCode(String requestedCompanyOid, String requestedBranchOid, String code) {
+    public ProductResponse getProductByCode(
+            String requestedCompanyOid, String requestedBranchOid, String code, boolean onlyWithStock) {
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        Product product = productRepository.findByCode(companyOid, code, resolveBranchFilter(requestedBranchOid))
+        Product product = productRepository.findByCode(
+                        companyOid, code, resolveBranchFilter(requestedBranchOid), onlyWithStock)
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
         return productMapper.toResponse(product);
     }
@@ -333,19 +339,24 @@ public class ProductService {
      * Retrieves a product by barcode for operational lookups (sales, transfers).
      *
      * <p>Available to any authenticated session of the company without catalog
-     * permissions. The catalog list/page reads remain protected separately.</p>
+     * permissions. The catalog list/page reads remain protected separately.
+     * Sales passes {@code onlyWithStock = true} so products with zero stock are
+     * never offered for sale.</p>
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
      * @param requestedBranchOid Branch requested by the caller, may be null.
      * @param barcode Manufacturer barcode.
+     * @param onlyWithStock Whether to exclude products without stock greater than zero.
      * @return Product response.
      */
-    public ProductResponse getProductByBarcode(String requestedCompanyOid, String requestedBranchOid, String barcode) {
+    public ProductResponse getProductByBarcode(
+            String requestedCompanyOid, String requestedBranchOid, String barcode, boolean onlyWithStock) {
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
         String normalizedBarcode = normalizeBarcode(barcode);
         Optional<Product> product = normalizedBarcode == null
                 ? Optional.empty()
-                : productRepository.findByBarcode(companyOid, normalizedBarcode, resolveBranchFilter(requestedBranchOid));
+                : productRepository.findByBarcode(
+                        companyOid, normalizedBarcode, resolveBranchFilter(requestedBranchOid), onlyWithStock);
         return product
                 .map(productMapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException(ProductConstants.PRODUCT_NOT_FOUND));
@@ -355,20 +366,28 @@ public class ProductService {
      * Retrieves products by name for operational lookups (sales, transfers).
      *
      * <p>Available to any authenticated session of the company without catalog
-     * permissions. The catalog list/page reads remain protected separately.</p>
+     * permissions. The catalog list/page reads remain protected separately.
+     * Sales passes {@code onlyWithStock = true} so products with zero stock are
+     * never offered for sale.</p>
      *
      * @param requestedCompanyOid Company requested by the caller, may be null.
      * @param requestedBranchOid Branch requested by the caller, may be null.
      * @param name Product name.
      * @param limit Maximum number of results, {@code null} returns every match.
+     * @param onlyWithStock Whether to exclude products without stock greater than zero.
      * @return List of product responses.
      */
     public List<ProductResponse> getProductsByName(
-            String requestedCompanyOid, String requestedBranchOid, String name, Integer limit) {
+            String requestedCompanyOid,
+            String requestedBranchOid,
+            String name,
+            Integer limit,
+            boolean onlyWithStock
+    ) {
         validateNameSearchLimit(limit);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        return productMapper.toResponseList(
-                productRepository.findByName(companyOid, name, limit, resolveBranchFilter(requestedBranchOid)));
+        return productMapper.toResponseList(productRepository.findByName(
+                companyOid, name, limit, resolveBranchFilter(requestedBranchOid), onlyWithStock));
     }
 
     /**
@@ -442,6 +461,94 @@ public class ProductService {
     }
 
     /**
+     * Checks whether the company has products without branch assignments.
+     *
+     * <p>Used by the branch creation flow to decide whether the transfer option
+     * should be shown.</p>
+     *
+     * @param requestedCompanyOid Company requested by the caller, may be null.
+     * @return {@code true} when at least one product has no branch assignments.
+     */
+    public boolean hasProductOutOfBranch(String requestedCompanyOid) {
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        return productRepository.existsByCompanyWithoutBranches(companyOid);
+    }
+
+    /**
+     * Transfers existing company products to a newly created branch.
+     *
+     * <p>Only products that do not have branch assignments are updated: the new
+     * branch is added with quantity equal to the product stock (or 0 when the
+     * stock is null). Products that already have branch assignments are left
+     * unchanged to preserve stock/branch consistency.</p>
+     *
+     * @param companyOid Owning company identifier.
+     * @param branch Newly created branch.
+     */
+    public void transferProductsToNewBranch(CompanyOid companyOid, Branch branch) {
+        List<Product> products = productRepository.findAll(companyOid);
+        List<Product> productsToUpdate = products.stream()
+                .filter(product -> product.getBranches() == null || product.getBranches().isEmpty())
+                .map(product -> addBranchToProduct(product, branch))
+                .toList();
+        if (productsToUpdate.isEmpty()) {
+            return;
+        }
+        updateProducts(productsToUpdate);
+        evictProductViews(companyOid);
+    }
+
+    /**
+     * Updates products in chunks of 10.
+     *
+     * @param products Products to update.
+     */
+    public void updateProducts(List<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return;
+        }
+        final int chunkSize = 10;
+        for (int i = 0; i < products.size(); i += chunkSize) {
+            int end = Math.min(i + chunkSize, products.size());
+            productRepository.saveAll(new ArrayList<>(products.subList(i, end)));
+        }
+    }
+
+    /**
+     * Creates a new product instance with the given branch assignment added.
+     *
+     * @param product Existing product without branch assignments.
+     * @param branch Branch to assign.
+     * @return Product with the new branch assignment.
+     */
+    private Product addBranchToProduct(Product product, Branch branch) {
+        int quantity = product.getStock() != null ? Math.max(0, product.getStock()) : 0;
+        ProductBranch branchAssignment = new ProductBranch(branch.getId(), branch.getName(), quantity);
+        return Product.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .description(product.getDescription())
+                .unitOfMeasures(product.getUnitOfMeasures())
+                .packSize(product.getPackSize())
+                .stock(product.getStock())
+                .code(product.getCode())
+                .barcode(product.getBarcode())
+                .realCost(product.getRealCost())
+                .unitRealCost(product.getUnitRealCost())
+                .unitPublicCost(product.getUnitPublicCost())
+                .urlPhoto(product.getUrlPhoto())
+                .isActive(product.getIsActive())
+                .byUserOid(product.getByUserOid())
+                .updatedByUserOid(product.getUpdatedByUserOid())
+                .companyOid(product.getCompanyOid())
+                .branches(List.of(branchAssignment))
+                .createdDate(product.getCreatedDate())
+                .updatedDate(java.time.LocalDateTime.now())
+                .version(product.getVersion())
+                .build();
+    }
+
+    /**
      * Generates the next product code.
      *
      * @return Next product code.
@@ -474,7 +581,7 @@ public class ProductService {
         if (normalizedBarcode == null) {
             return;
         }
-        boolean usedByAnotherProduct = productRepository.findByBarcode(companyOid, normalizedBarcode, null)
+        boolean usedByAnotherProduct = productRepository.findByBarcode(companyOid, normalizedBarcode, null, false)
                 .filter(product -> currentProductId == null || !currentProductId.equals(product.getId()))
                 .isPresent();
         if (usedByAnotherProduct) {

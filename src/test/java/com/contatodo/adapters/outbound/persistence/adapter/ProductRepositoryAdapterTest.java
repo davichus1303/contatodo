@@ -128,6 +128,111 @@ class ProductRepositoryAdapterTest {
         assertEquals(0, ((Map<String, Object>) elemMatch.get("quantity")).get("$gt"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void findByCodeRequiresPositiveAggregateStockWhenOnlyWithStockIsTrue() {
+        when(mongoTemplate.findOne(any(Query.class), eq(ProductDocument.class))).thenReturn(null);
+
+        adapter.findByCode(CompanyOid.of("company-1"), "42", null, true);
+
+        Map<String, Object> queryObject = captureOneQuery().getQueryObject();
+        assertEquals("company-1", queryObject.get("companyOid"));
+        assertEquals("42", queryObject.get("code"));
+        assertEquals(0, ((Map<String, Object>) queryObject.get("stock")).get("$gt"));
+    }
+
+    @Test
+    void findByCodeDoesNotRequirePositiveStockWhenOnlyWithStockIsFalse() {
+        when(mongoTemplate.findOne(any(Query.class), eq(ProductDocument.class))).thenReturn(null);
+
+        adapter.findByCode(CompanyOid.of("company-1"), "42", null, false);
+
+        assertFalse(captureOneQuery().getQueryObject().containsKey("stock"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findByBarcodeRequiresStockInSelectedBranchWhenOnlyWithStockIsTrue() {
+        when(mongoTemplate.findOne(any(Query.class), eq(ProductDocument.class))).thenReturn(null);
+
+        adapter.findByBarcode(CompanyOid.of("company-1"), "7501234567890", "branch-1", true);
+
+        Map<String, Object> queryObject = captureOneQuery().getQueryObject();
+        assertEquals("7501234567890", queryObject.get("barcode"));
+        assertEquals(0, ((Map<String, Object>) queryObject.get("stock")).get("$gt"));
+
+        Map<String, Object> branches = (Map<String, Object>) queryObject.get("branches");
+        Map<String, Object> elemMatch = (Map<String, Object>) branches.get("$elemMatch");
+        assertEquals("branch-1", elemMatch.get("branchOid"));
+        assertEquals(0, ((Map<String, Object>) elemMatch.get("quantity")).get("$gt"));
+        assertFalse(queryObject.containsKey("$or"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findByNameRequiresPositiveAggregateStockBeforeApplyingTheLimit() {
+        when(mongoTemplate.find(any(Query.class), eq(ProductDocument.class))).thenReturn(List.of());
+
+        adapter.findByName(CompanyOid.of("company-1"), "Cafe", 3, null, true);
+
+        Query query = captureFindQuery();
+        Map<String, Object> queryObject = query.getQueryObject();
+        assertEquals(0, ((Map<String, Object>) queryObject.get("stock")).get("$gt"));
+        assertEquals(3, query.getLimit());
+    }
+
+    @Test
+    void findByNameDoesNotRequirePositiveStockWhenOnlyWithStockIsFalse() {
+        when(mongoTemplate.find(any(Query.class), eq(ProductDocument.class))).thenReturn(List.of());
+
+        adapter.findByName(CompanyOid.of("company-1"), "Cafe", 3, null, false);
+
+        assertFalse(captureFindQuery().getQueryObject().containsKey("stock"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findByNameRequiresStockInSelectedBranchWhenOnlyWithStockIsTrue() {
+        when(mongoTemplate.find(any(Query.class), eq(ProductDocument.class))).thenReturn(List.of());
+
+        adapter.findByName(CompanyOid.of("company-1"), "Cafe", 5, "branch-2", true);
+
+        Query query = captureFindQuery();
+        Map<String, Object> queryObject = query.getQueryObject();
+        assertEquals(0, ((Map<String, Object>) queryObject.get("stock")).get("$gt"));
+        Map<String, Object> branches = (Map<String, Object>) queryObject.get("branches");
+        Map<String, Object> elemMatch = (Map<String, Object>) branches.get("$elemMatch");
+        assertEquals("branch-2", elemMatch.get("branchOid"));
+        assertEquals(0, ((Map<String, Object>) elemMatch.get("quantity")).get("$gt"));
+        assertFalse(queryObject.containsKey("$or"));
+        assertEquals(5, query.getLimit());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findByCodeKeepsLegacyBranchAvailabilityWhenOnlyWithStockIsFalse() {
+        when(mongoTemplate.findOne(any(Query.class), eq(ProductDocument.class))).thenReturn(null);
+
+        adapter.findByCode(CompanyOid.of("company-1"), "42", "branch-1", false);
+
+        Map<String, Object> queryObject = captureOneQuery().getQueryObject();
+        assertEquals("42", queryObject.get("code"));
+        assertFalse(queryObject.containsKey("stock"));
+        assertTrue(queryObject.containsKey("$or"));
+    }
+
+    private Query captureOneQuery() {
+        ArgumentCaptor<Query> captor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).findOne(captor.capture(), eq(ProductDocument.class));
+        return captor.getValue();
+    }
+
+    private Query captureFindQuery() {
+        ArgumentCaptor<Query> captor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).find(captor.capture(), eq(ProductDocument.class));
+        return captor.getValue();
+    }
+
     private Query captureQuery(boolean countQuery) {
         ArgumentCaptor<Query> captor = ArgumentCaptor.forClass(Query.class);
         if (countQuery) {

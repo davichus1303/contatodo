@@ -107,14 +107,19 @@ public class ProductController {
      * Retrieves a product by code.
      *
      * @param code Product code.
+     * @param companyOid Owning company, used when the session has no company claim.
+     * @param branchOid Branch to scope the stock check to, may be null.
+     * @param onlyWithStock When {@code true}, products without stock greater than zero are excluded.
      * @return Product response.
      */
     @GetMapping("/code/{code}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByCode(
             @PathVariable String code,
             @RequestParam(required = false) String companyOid,
-            @RequestParam(required = false) String branchOid) {
-        ProductResponse product = productService.getProductByCode(companyOid, branchOid, code);
+            @RequestParam(required = false) String branchOid,
+            @RequestParam(required = false, defaultValue = "false") boolean onlyWithStock) {
+        ProductResponse product = productService.getProductByCode(
+                companyOid, branchOid, code, onlyWithStock);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, product);
     }
 
@@ -122,14 +127,19 @@ public class ProductController {
      * Retrieves a product by barcode.
      *
      * @param barcode Manufacturer barcode.
+     * @param companyOid Owning company, used when the session has no company claim.
+     * @param branchOid Branch to scope the stock check to, may be null.
+     * @param onlyWithStock When {@code true}, products without stock greater than zero are excluded.
      * @return Product response.
      */
     @GetMapping("/barcode/{barcode}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByBarcode(
             @PathVariable String barcode,
             @RequestParam(required = false) String companyOid,
-            @RequestParam(required = false) String branchOid) {
-        ProductResponse product = productService.getProductByBarcode(companyOid, branchOid, barcode);
+            @RequestParam(required = false) String branchOid,
+            @RequestParam(required = false, defaultValue = "false") boolean onlyWithStock) {
+        ProductResponse product = productService.getProductByBarcode(
+                companyOid, branchOid, barcode, onlyWithStock);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, product);
     }
 
@@ -137,7 +147,10 @@ public class ProductController {
      * Retrieves products by name.
      *
      * @param name Product name.
+     * @param companyOid Owning company, used when the session has no company claim.
+     * @param branchOid Branch to scope the stock check to, may be null.
      * @param limit Optional maximum number of results.
+     * @param onlyWithStock When {@code true}, products without stock greater than zero are excluded.
      * @return List of products.
      */
     @GetMapping("/name/{name}")
@@ -145,9 +158,24 @@ public class ProductController {
             @PathVariable String name,
             @RequestParam(required = false) String companyOid,
             @RequestParam(required = false) String branchOid,
-            @RequestParam(required = false) Integer limit) {
-        List<ProductResponse> products = productService.getProductsByName(companyOid, branchOid, name, limit);
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false, defaultValue = "false") boolean onlyWithStock) {
+        List<ProductResponse> products = productService.getProductsByName(
+                companyOid, branchOid, name, limit, onlyWithStock);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, products);
+    }
+
+    /**
+     * Checks whether the company has products without branch assignments.
+     *
+     * @param companyOid Owning company, used when the session has no company claim.
+     * @return True when at least one product has no branch assignments.
+     */
+    @GetMapping("/has-product-out-of-branch")
+    public ResponseEntity<ApiResponse<Boolean>> hasProductOutOfBranch(
+            @RequestParam(required = false) String companyOid) {
+        boolean result = productService.hasProductOutOfBranch(companyOid);
+        return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, result);
     }
 
     /**

@@ -564,7 +564,7 @@ public class ProductInventoryHandler {
             return;
         }
         Optional<Product> barcodeOwner = productRepository
-                .findByBarcode(companyOid, normalizedBarcode, null);
+                .findByBarcode(companyOid, normalizedBarcode, null, false);
         boolean usedByAnotherProduct = barcodeOwner
                 .map(owner -> !owner.getId().equals(excludedProductOid))
                 .orElse(false);
