@@ -1,6 +1,7 @@
 package com.contatodo.infrastructure.config;
 
 import com.contatodo.domain.exception.InvalidEntityStateException;
+import com.contatodo.shared.constants.GlobalConstants;
 import com.contatodo.shared.constants.ResponseConstants;
 import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.AuthenticationException;
@@ -33,11 +34,6 @@ import java.util.List;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String TRANSACTIONS_NOT_SUPPORTED_LOG =
-            "Database transactions are not supported by the MongoDB deployment";
-    private static final String TRANSACTIONS_NOT_SUPPORTED_MARKER = "transactions are not supported";
-    private static final String UNHANDLED_TRANSACTION_LOG =
-            "Unhandled transaction exception while processing request";
 
     /**
      * Handles invalid request exceptions.
@@ -161,10 +157,10 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleTransactionException(
             org.springframework.transaction.TransactionException exception) {
         if (isTransactionNotSupported(exception)) {
-            log.error(TRANSACTIONS_NOT_SUPPORTED_LOG, exception);
+            log.error(GlobalConstants.TRANSACTIONS_NOT_SUPPORTED_LOG, exception);
             return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.DB_TRANSACTIONS_NOT_SUPPORTED, List.of());
         }
-        log.error(UNHANDLED_TRANSACTION_LOG, exception);
+        log.error(GlobalConstants.UNHANDLED_TRANSACTION_LOG, exception);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.VALIDATION_ERROR_MESSAGE, List.of());
     }
 
@@ -178,7 +174,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception exception) {
         if (isTransactionNotSupported(exception)) {
-            log.error(TRANSACTIONS_NOT_SUPPORTED_LOG, exception);
+            log.error(GlobalConstants.TRANSACTIONS_NOT_SUPPORTED_LOG, exception);
             return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ResponseConstants.DB_TRANSACTIONS_NOT_SUPPORTED, List.of());
         }
         log.error("Unhandled exception while processing request", exception);
@@ -189,7 +185,7 @@ public class GlobalExceptionHandler {
         Throwable current = exception;
         while (current != null) {
             String message = current.getMessage();
-            if (message != null && message.toLowerCase().contains(TRANSACTIONS_NOT_SUPPORTED_MARKER)) {
+            if (message != null && message.toLowerCase().contains(GlobalConstants.TRANSACTIONS_NOT_SUPPORTED_MARKER)) {
                 return true;
             }
             current = current.getCause();
