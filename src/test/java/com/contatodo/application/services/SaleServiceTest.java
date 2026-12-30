@@ -25,6 +25,7 @@ import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ProductBranch;
+import com.contatodo.domain.model.SaleBranchFilter;
 import com.contatodo.domain.repositories.DealRepository;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
@@ -335,13 +336,13 @@ class SaleServiceTest {
     @Test
     void getTodaySalesDelegatesCompanyResolutionAndQueriesWithTheResult() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
-        when(saleRepository.findBySaleDate(eq(CompanyOid.of("resolved-company")), any(), isNull())).thenReturn(List.of());
+        when(saleRepository.findBySaleDate(eq(CompanyOid.of("resolved-company")), any(), eq(SaleBranchFilter.all()))).thenReturn(List.of());
         when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
 
         saleService.getTodaySales("param-company");
 
         verify(companyService).resolveReadCompanyOid("param-company");
-        verify(saleRepository).findBySaleDate(eq(CompanyOid.of("resolved-company")), any(), isNull());
+        verify(saleRepository).findBySaleDate(eq(CompanyOid.of("resolved-company")), any(), eq(SaleBranchFilter.all()));
     }
 
     @Test
@@ -349,7 +350,7 @@ class SaleServiceTest {
         CompanyOid companyOid = CompanyOid.of("company-1");
         Sale sale = storedSale("product-1", "uom-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
-        when(saleRepository.findBySaleDate(eq(companyOid), any(), isNull())).thenReturn(List.of(sale));
+        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq(SaleBranchFilter.all()))).thenReturn(List.of(sale));
         when(productRepository.findByIds(companyOid, java.util.Set.of("product-1"))).thenReturn(List.of(
                 productWithStock("product-1", 5)
         ));
@@ -403,7 +404,7 @@ class SaleServiceTest {
         DealResponse promotion = new DealResponse();
         promotion.setId("deal-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
-        when(saleRepository.findBySaleDate(eq(companyOid), any(), isNull())).thenReturn(List.of(sale));
+        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq(SaleBranchFilter.all()))).thenReturn(List.of(sale));
         when(dealRepository.findActiveNotDeletedByCompany(companyOid))
                 .thenReturn(List.of(referencedDeal, unrelatedDeal));
         when(dealMapper.toResponse(referencedDeal)).thenReturn(promotion);
@@ -424,7 +425,7 @@ class SaleServiceTest {
         CompanyOid companyOid = CompanyOid.of("company-1");
         Sale sale = storedSale("product-1", null);
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
-        when(saleRepository.findBySaleDate(eq(companyOid), any(), isNull())).thenReturn(List.of(sale));
+        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq(SaleBranchFilter.all()))).thenReturn(List.of(sale));
         when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of(new SaleResponse()));
 
         saleService.getTodaySales(null);
@@ -450,14 +451,15 @@ class SaleServiceTest {
     @Test
     void getSalesByDateRangeDelegatesCompanyResolutionAndQueriesWithTheResult() {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("param-company"));
-        when(saleRepository.findBySaleDateBetween(eq(CompanyOid.of("param-company")), any(), any(), isNull()))
+        when(saleRepository.findBySaleDateBetween(eq(CompanyOid.of("param-company")), any(), any(), eq(SaleBranchFilter.all())))
                 .thenReturn(List.of());
         when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
 
         saleService.getSalesByDateRange("param-company", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
 
         verify(companyService).resolveReadCompanyOid("param-company");
-        verify(saleRepository).findBySaleDateBetween(eq(CompanyOid.of("param-company")), any(), any(), isNull());
+        verify(saleRepository).findBySaleDateBetween(
+                eq(CompanyOid.of("param-company")), any(), any(), eq(SaleBranchFilter.all()));
     }
 
     private Sale saleForHistoryPage(String id, LocalDateTime saleDate, Double totalSalePrice) {
@@ -551,7 +553,7 @@ class SaleServiceTest {
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
         when(productRepository.findByIds(eq(companyOid), any())).thenReturn(List.of());
         when(saleRepository.findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), isNull(), eq("cafe"), eq("total"), eq(false),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), eq("cafe"), eq("total"), eq(false),
                 isNull(), isNull(), isNull(), eq(3), eq(true)))
                 .thenReturn(fetched);
         when(saleMapper.toResponseListWithDetails(any(), any(), any(), any()))
@@ -566,7 +568,7 @@ class SaleServiceTest {
                 eq(companyOid),
                 eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
                 eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59)),
-                isNull(),
+                eq(SaleBranchFilter.all()),
                 eq("cafe"),
                 eq("total"),
                 eq(false),
@@ -592,7 +594,7 @@ class SaleServiceTest {
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(productRepository.findByIds(eq(companyOid), any())).thenReturn(List.of());
         when(saleRepository.findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), isNull(), any(), eq("date"), eq(false),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), any(), eq("date"), eq(false),
                 isNull(), eq(boundary), eq("s5"), eq(3), eq(false)))
                 .thenReturn(List.of(
                         saleForHistoryPage("s6", boundary.plusMinutes(1), 60.0),
@@ -610,7 +612,7 @@ class SaleServiceTest {
         assertNotNull(response.getNextCursor());
         assertNull(response.getPreviousCursor());
         verify(saleRepository).findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), isNull(), any(), eq("date"), eq(false),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), any(), eq("date"), eq(false),
                 isNull(), eq(boundary), eq("s5"), eq(3), eq(false));
     }
 
@@ -620,7 +622,7 @@ class SaleServiceTest {
         String cursor = CursorCodec.encode("250.5", "s9");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(saleRepository.findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), isNull(), any(), eq("total"), eq(true),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), any(), eq("total"), eq(true),
                 eq(250.5), isNull(), eq("s9"), eq(11), eq(true)))
                 .thenReturn(List.of());
         when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
@@ -630,7 +632,7 @@ class SaleServiceTest {
                 null, "total", "asc", cursor, "next", 10);
 
         verify(saleRepository).findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), isNull(), any(), eq("total"), eq(true),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), any(), eq("total"), eq(true),
                 eq(250.5), isNull(), eq("s9"), eq(11), eq(true));
     }
 
@@ -639,7 +641,7 @@ class SaleServiceTest {
         CompanyOid companyOid = CompanyOid.of("company-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(saleRepository.findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), isNull(), any(), any(), anyBoolean(),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), any(), any(), anyBoolean(),
                 any(), any(), any(), anyInt(), anyBoolean()))
                 .thenReturn(List.of());
         when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
@@ -652,7 +654,7 @@ class SaleServiceTest {
                 "cafe", "date", "asc", null, "next", 10);
 
         verify(saleRepository, times(1)).findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), isNull(), any(), any(), anyBoolean(),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), any(), any(), anyBoolean(),
                 any(), any(), any(), anyInt(), anyBoolean());
     }
 
@@ -1178,7 +1180,7 @@ class SaleServiceTest {
         LocalDate startDate = LocalDate.of(2026, 9, 1);
         LocalDate endDate = LocalDate.of(2026, 9, 30);
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), isNull())).thenReturn(List.of(
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.all()))).thenReturn(List.of(
                 saleWithTotals(8.0, 20.0),
                 saleWithTotals(6.0, 12.0)
         ));
@@ -1201,7 +1203,7 @@ class SaleServiceTest {
                 eq(companyOid),
                 eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
                 eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59)),
-                isNull()
+                eq(SaleBranchFilter.all())
         );
         verify(expenseRepository).findActiveAndNotDeletedByCompanyAndDateRange(
                 eq(companyOid),
@@ -1214,14 +1216,15 @@ class SaleServiceTest {
     void getHistorySummaryServesRepeatedIdenticalReadsFromCache() {
         CompanyOid companyOid = CompanyOid.of("company-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), isNull())).thenReturn(List.of());
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.all()))).thenReturn(List.of());
         when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
                 .thenReturn(List.of());
 
         saleService.getHistorySummary(null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
         saleService.getHistorySummary(null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
 
-        verify(saleRepository, times(1)).findBySaleDateBetween(eq(companyOid), any(), any(), isNull());
+        verify(saleRepository, times(1)).findBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()));
         verify(expenseRepository, times(1))
                 .findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any());
     }
@@ -1231,7 +1234,7 @@ class SaleServiceTest {
         CompanyOid companyOid = CompanyOid.of("company-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
         when(companyService.resolveRequiredCompanyOid(any())).thenReturn(companyOid);
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), isNull()))
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.all())))
                 .thenReturn(List.of(saleWithTotals(8.0, 20.0)));
         when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
                 .thenReturn(List.of());
@@ -1249,7 +1252,7 @@ class SaleServiceTest {
 
         saleService.createSale(saleRequest(40.0));
 
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), isNull()))
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.all())))
                 .thenReturn(List.of(saleWithTotals(8.0, 20.0), saleWithTotals(6.0, 12.0)));
         SaleHistorySummaryResponse refreshed = saleService.getHistorySummary(
                 null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
@@ -1261,7 +1264,7 @@ class SaleServiceTest {
     void getHistorySummaryReturnsZeroesWhenThereAreNoSalesNorExpenses() {
         CompanyOid companyOid = CompanyOid.of("company-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), isNull())).thenReturn(List.of());
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.all()))).thenReturn(List.of());
         when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
                 .thenReturn(List.of());
 
@@ -1297,11 +1300,11 @@ class SaleServiceTest {
     void getTodaySalesPrefersRequestedBranchOverTokenBranch() {
         CompanyOid companyOid = CompanyOid.of("resolved-company");
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
-        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq("branch-req"))).thenReturn(List.of());
+        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq(SaleBranchFilter.byBranch("branch-req")))).thenReturn(List.of());
 
         saleService.getTodaySales("param-company", "  branch-req  ");
 
-        verify(saleRepository).findBySaleDate(eq(companyOid), eq(LocalDate.now()), eq("branch-req"));
+        verify(saleRepository).findBySaleDate(eq(companyOid), eq(LocalDate.now()), eq(SaleBranchFilter.byBranch("branch-req")));
     }
 
     @Test
@@ -1309,7 +1312,7 @@ class SaleServiceTest {
         CompanyOid companyOid = CompanyOid.of("company-1");
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
         when(companyContextProvider.currentBranchOid()).thenReturn(Optional.of("token-branch"));
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq("token-branch")))
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("token-branch"))))
                 .thenReturn(List.of());
 
         saleService.getSalesByDateRange(
@@ -1319,7 +1322,7 @@ class SaleServiceTest {
                 eq(companyOid),
                 eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
                 eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59)),
-                eq("token-branch")
+                eq(SaleBranchFilter.byBranch("token-branch"))
         );
     }
 
@@ -1328,7 +1331,7 @@ class SaleServiceTest {
         CompanyOid companyOid = CompanyOid.of("company-1");
         when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
         when(companyContextProvider.currentBranchOid()).thenReturn(Optional.empty());
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), isNull()))
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.all())))
                 .thenReturn(List.of());
 
         saleService.getSalesByDateRange(
@@ -1338,7 +1341,7 @@ class SaleServiceTest {
                 eq(companyOid),
                 eq(LocalDateTime.of(2026, 9, 1, 0, 0, 0)),
                 eq(LocalDateTime.of(2026, 9, 30, 23, 59, 59)),
-                isNull()
+                eq(SaleBranchFilter.all())
         );
     }
 
@@ -1363,10 +1366,10 @@ class SaleServiceTest {
                 "other-branch", null, "date", "desc", null, "next", 10);
 
         verify(saleRepository, times(1)).findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), eq("token-branch"), eq(""), eq("date"), eq(false),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("token-branch")), eq(""), eq("date"), eq(false),
                 isNull(), isNull(), isNull(), eq(11), eq(true));
         verify(saleRepository, times(1)).findCursorPageBySaleDateBetween(
-                eq(companyOid), any(), any(), eq("other-branch"), eq(""), eq("date"), eq(false),
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("other-branch")), eq(""), eq("date"), eq(false),
                 isNull(), isNull(), isNull(), eq(11), eq(true));
     }
 
@@ -1374,9 +1377,9 @@ class SaleServiceTest {
     void getHistorySummarySeparatesCachePerBranchAndKeepsExpensesCompanyWide() {
         CompanyOid companyOid = CompanyOid.of("company-1");
         when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq("branch-1")))
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("branch-1"))))
                 .thenReturn(List.of(saleWithTotals(8.0, 20.0)));
-        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq("branch-2")))
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("branch-2"))))
                 .thenReturn(List.of());
         when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
                 .thenReturn(List.of(expense(5.0)));
@@ -1394,9 +1397,126 @@ class SaleServiceTest {
         assertEquals(0.0, branchTwo.getTotalRevenue());
         assertEquals(5.0, branchTwo.getTotalExpenses());
 
-        verify(saleRepository, times(1)).findBySaleDateBetween(eq(companyOid), any(), any(), eq("branch-1"));
-        verify(saleRepository, times(1)).findBySaleDateBetween(eq(companyOid), any(), any(), eq("branch-2"));
+        verify(saleRepository, times(1)).findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("branch-1")));
+        verify(saleRepository, times(1)).findBySaleDateBetween(eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("branch-2")));
         verify(expenseRepository, times(2))
+                .findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any());
+    }
+
+    @Test
+    void getTodaySalesWithAllBranchesIgnoresRequestAndTokenBranch() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
+        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq(SaleBranchFilter.all())))
+                .thenReturn(List.of());
+
+        saleService.getTodaySales("param-company", "branch-req", true, false);
+
+        verify(companyContextProvider, never()).currentBranchOid();
+        verify(saleRepository).findBySaleDate(eq(companyOid), eq(LocalDate.now()), eq(SaleBranchFilter.all()));
+    }
+
+    @Test
+    void getTodaySalesWithWithoutBranchIgnoresRequestAndTokenBranch() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
+        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq(SaleBranchFilter.withoutBranch())))
+                .thenReturn(List.of());
+
+        saleService.getTodaySales("param-company", "branch-req", false, true);
+
+        verify(companyContextProvider, never()).currentBranchOid();
+        verify(saleRepository).findBySaleDate(eq(companyOid), eq(LocalDate.now()), eq(SaleBranchFilter.withoutBranch()));
+    }
+
+    @Test
+    void getTodaySalesAllBranchesWinsWhenBothFlagsAreTrue() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
+        when(saleRepository.findBySaleDate(eq(companyOid), any(), eq(SaleBranchFilter.all())))
+                .thenReturn(List.of());
+
+        saleService.getTodaySales("param-company", "branch-req", true, true);
+
+        verify(saleRepository).findBySaleDate(eq(companyOid), eq(LocalDate.now()), eq(SaleBranchFilter.all()));
+    }
+
+    @Test
+    void getSalesByDateRangeAppliesAllBranchesAndWithoutBranchFlags() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(companyOid);
+        when(saleRepository.findBySaleDateBetween(eq(companyOid), any(), any(), any())).thenReturn(List.of());
+
+        saleService.getSalesByDateRange(
+                "param-company", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), "branch-req", true, false);
+        saleService.getSalesByDateRange(
+                "param-company", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), "branch-req", false, true);
+
+        verify(saleRepository).findBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()));
+        verify(saleRepository).findBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.withoutBranch()));
+    }
+
+    @Test
+    void getSalesHistoryPageAppliesScopeFlagsAndSeparatesCachePerScope() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(List.of());
+        when(saleMapper.toResponseListWithDetails(any(), any(), any(), any())).thenReturn(List.of());
+
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                null, null, "date", "desc", null, "next", 10, true, false);
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                null, null, "date", "desc", null, "next", 10, true, false);
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                null, null, "date", "desc", null, "next", 10, false, true);
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                null, null, "date", "desc", null, "next", 10, false, true);
+        saleService.getSalesHistoryPage(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
+                "branch-1", null, "date", "desc", null, "next", 10, false, false);
+
+        verify(saleRepository, times(1)).findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.all()), any(), any(), anyBoolean(),
+                any(), any(), any(), anyInt(), anyBoolean());
+        verify(saleRepository, times(1)).findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.withoutBranch()), any(), any(), anyBoolean(),
+                any(), any(), any(), anyInt(), anyBoolean());
+        verify(saleRepository, times(1)).findCursorPageBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.byBranch("branch-1")), any(), any(), anyBoolean(),
+                any(), any(), any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void getHistorySummaryWithoutBranchKeepsExpensesCompanyWideAndSeparatesCache() {
+        CompanyOid companyOid = CompanyOid.of("company-1");
+        when(companyService.resolveReadCompanyOid(any())).thenReturn(companyOid);
+        when(saleRepository.findBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.withoutBranch())))
+                .thenReturn(List.of(saleWithTotals(8.0, 20.0)));
+        when(expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any()))
+                .thenReturn(List.of(expense(5.0)));
+
+        SaleHistorySummaryResponse legacyFirst = saleService.getHistorySummary(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), "branch-req", false, true);
+        SaleHistorySummaryResponse legacySecond = saleService.getHistorySummary(
+                null, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null, false, true);
+
+        assertEquals(20.0, legacyFirst.getTotalRevenue());
+        assertEquals(20.0, legacySecond.getTotalRevenue());
+        assertEquals(5.0, legacySecond.getTotalExpenses());
+
+        verify(saleRepository, times(1)).findBySaleDateBetween(
+                eq(companyOid), any(), any(), eq(SaleBranchFilter.withoutBranch()));
+        verify(expenseRepository, times(1))
                 .findActiveAndNotDeletedByCompanyAndDateRange(eq(companyOid), any(), any());
     }
 

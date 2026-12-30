@@ -7,6 +7,7 @@ import com.contatodo.adapters.outbound.persistence.repository.SaleMongoRepositor
 import com.contatodo.domain.entities.Sale;
 import com.contatodo.domain.entities.SaleProduct;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.SaleBranchFilter;
 import org.bson.BsonRegularExpression;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -197,7 +198,7 @@ class SaleRepositoryAdapterTest {
         when(persistenceMapper.toEntity(document)).thenReturn(sale);
 
         List<Sale> result = adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, null, "  ceviche  ", "total", false,
+                CompanyOid.of("company-1"), start, end, SaleBranchFilter.all(), "  ceviche  ", "total", false,
                 120.0, null, "s1", 11, true);
 
         assertEquals(List.of(sale), result);
@@ -225,7 +226,7 @@ class SaleRepositoryAdapterTest {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
         adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, null, "   ", "date", false, null, null, null, 6, true);
+                CompanyOid.of("company-1"), start, end, SaleBranchFilter.all(), "   ", "date", false, null, null, null, 6, true);
 
         Query findQuery = captureQuery();
         assertFalse(findQuery.getQueryObject().containsKey("$and"));
@@ -240,7 +241,7 @@ class SaleRepositoryAdapterTest {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
         adapter.findCursorPageBySaleDateBetween(
-                null, start, end, null, null, "date", true, null, null, null, 10, true);
+                null, start, end, SaleBranchFilter.all(), null, "date", true, null, null, null, 10, true);
 
         Query findQuery = captureQuery();
         assertTrue(findQuery.getQueryObject().containsKey("companyOid"));
@@ -254,7 +255,7 @@ class SaleRepositoryAdapterTest {
         LocalDateTime boundary = LocalDateTime.of(2026, 9, 15, 12, 0, 0);
 
         adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, null, null, "date", false,
+                CompanyOid.of("company-1"), start, end, SaleBranchFilter.all(), null, "date", false,
                 null, boundary, "s1", 11, false);
 
         Query findQuery = captureQuery();
@@ -269,7 +270,7 @@ class SaleRepositoryAdapterTest {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
         adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, "  branch-1  ", null, "date", false,
+                CompanyOid.of("company-1"), start, end, SaleBranchFilter.byBranch("  branch-1  "), null, "date", false,
                 null, null, null, 11, true);
 
         Query findQuery = captureQuery();
@@ -279,11 +280,11 @@ class SaleRepositoryAdapterTest {
     }
 
     @Test
-    void findCursorPageOmitsBranchCriteriaWhenBranchIsNullOrBlank() {
+    void findCursorPageOmitsBranchCriteriaWhenBranchIsBlank() {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
         adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, "   ", null, "date", false,
+                CompanyOid.of("company-1"), start, end, SaleBranchFilter.byBranch("   "), null, "date", false,
                 null, null, null, 11, true);
 
         assertFalse(captureQuery().getQueryObject().containsKey("branchOid"));
@@ -293,7 +294,7 @@ class SaleRepositoryAdapterTest {
     void findBySaleDateBetweenScopesByCompanyBranchAndDateRange() {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
-        adapter.findBySaleDateBetween(CompanyOid.of("company-1"), start, end, "branch-2");
+        adapter.findBySaleDateBetween(CompanyOid.of("company-1"), start, end, SaleBranchFilter.byBranch("branch-2"));
 
         Query findQuery = captureQuery();
         assertEquals("company-1", findQuery.getQueryObject().get("companyOid"));
@@ -304,15 +305,50 @@ class SaleRepositoryAdapterTest {
     }
 
     @Test
-    void findBySaleDateOmitsBranchCriteriaWhenBranchIsNull() {
+    void findBySaleDateOmitsBranchCriteriaWhenScopeIsAllBranches() {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
-        adapter.findBySaleDate(CompanyOid.of("company-1"), start.toLocalDate(), null);
+        adapter.findBySaleDate(CompanyOid.of("company-1"), start.toLocalDate(), SaleBranchFilter.all());
 
         Query findQuery = captureQuery();
         assertEquals("company-1", findQuery.getQueryObject().get("companyOid"));
         assertFalse(findQuery.getQueryObject().containsKey("branchOid"));
         assertTrue(findQuery.getQueryObject().containsKey("saleDate"));
+    }
+
+    @Test
+    void findBySaleDateBetweenMatchesNullOrMissingBranchWhenWithoutBranchScope() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findBySaleDateBetween(
+                CompanyOid.of("company-1"), start, end, SaleBranchFilter.withoutBranch());
+
+        Document queryObject = captureQuery().getQueryObject();
+        assertEquals("company-1", queryObject.get("companyOid"));
+        assertTrue(queryObject.containsKey("branchOid"));
+        assertEquals(null, queryObject.get("branchOid"));
+    }
+
+    @Test
+    void findCursorPageMatchesNullOrMissingBranchWhenWithoutBranchScope() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findCursorPageBySaleDateBetween(
+                CompanyOid.of("company-1"), start, end, SaleBranchFilter.withoutBranch(), null, "date", false,
+                null, null, null, 11, true);
+
+        Document queryObject = captureQuery().getQueryObject();
+        assertTrue(queryObject.containsKey("branchOid"));
+        assertEquals(null, queryObject.get("branchOid"));
+    }
+
+    @Test
+    void findBySaleDateBetweenOmitsBranchCriteriaWhenFilterIsNull() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findBySaleDateBetween(CompanyOid.of("company-1"), start, end, null);
+
+        assertFalse(captureQuery().getQueryObject().containsKey("branchOid"));
     }
 
     private Query captureQuery() {

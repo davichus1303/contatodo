@@ -29,6 +29,7 @@ import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.model.Money;
+import com.contatodo.domain.model.SaleBranchFilter;
 import com.contatodo.domain.repositories.DealRepository;
 import com.contatodo.domain.repositories.ExpenseRepository;
 import com.contatodo.domain.repositories.ProductRepository;
@@ -267,7 +268,7 @@ public class SaleService {
      * @return List of sale responses.
      */
     public List<SaleResponse> getTodaySales(String requestedCompanyOid) {
-        return getTodaySales(requestedCompanyOid, null);
+        return getTodaySales(requestedCompanyOid, null, false, false);
     }
 
     /**
@@ -278,11 +279,29 @@ public class SaleService {
      * @return List of sale responses.
      */
     public List<SaleResponse> getTodaySales(String requestedCompanyOid, String requestedBranchOid) {
+        return getTodaySales(requestedCompanyOid, requestedBranchOid, false, false);
+    }
+
+    /**
+     * Retrieves today's sales for the resolved branch scope.
+     *
+     * @param requestedCompanyOid Company identifier from the request, used when the session has none.
+     * @param requestedBranchOid Branch identifier from the request, falls back to the session branch.
+     * @param allBranches True to include all company sales regardless of branch.
+     * @param withoutBranch True to include only sales without an assigned branch.
+     * @return List of sale responses.
+     */
+    public List<SaleResponse> getTodaySales(
+            String requestedCompanyOid,
+            String requestedBranchOid,
+            boolean allBranches,
+            boolean withoutBranch
+    ) {
         modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        String branchOid = resolveReadBranchOid(requestedBranchOid);
+        SaleBranchFilter branchFilter = resolveReadBranchFilter(requestedBranchOid, allBranches, withoutBranch);
         LocalDate today = LocalDate.now();
-        List<Sale> sales = saleRepository.findBySaleDate(companyOid, today, branchOid);
+        List<Sale> sales = saleRepository.findBySaleDate(companyOid, today, branchFilter);
         return toResponses(companyOid, sales);
     }
 
@@ -298,7 +317,7 @@ public class SaleService {
      * @return List of sale responses.
      */
     public List<SaleResponse> getSalesByDateRange(String requestedCompanyOid, LocalDate startDate, LocalDate endDate) {
-        return getSalesByDateRange(requestedCompanyOid, startDate, endDate, null);
+        return getSalesByDateRange(requestedCompanyOid, startDate, endDate, null, false, false);
     }
 
     /**
@@ -316,28 +335,72 @@ public class SaleService {
             LocalDate endDate,
             String requestedBranchOid
     ) {
+        return getSalesByDateRange(requestedCompanyOid, startDate, endDate, requestedBranchOid, false, false);
+    }
+
+    /**
+     * Retrieves sales by date range for the resolved branch scope.
+     *
+     * @param requestedCompanyOid Company identifier from the request, used when the session has none.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @param requestedBranchOid Branch identifier from the request, falls back to the session branch.
+     * @param allBranches True to include all company sales regardless of branch.
+     * @param withoutBranch True to include only sales without an assigned branch.
+     * @return List of sale responses.
+     */
+    public List<SaleResponse> getSalesByDateRange(
+            String requestedCompanyOid,
+            LocalDate startDate,
+            LocalDate endDate,
+            String requestedBranchOid,
+            boolean allBranches,
+            boolean withoutBranch
+    ) {
         modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        String branchOid = resolveReadBranchOid(requestedBranchOid);
+        SaleBranchFilter branchFilter = resolveReadBranchFilter(requestedBranchOid, allBranches, withoutBranch);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
 
-        List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime, branchOid);
+        List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime, branchFilter);
         return toResponses(companyOid, sales);
     }
 
     /**
-     * Resolves the branch applied to a sale read.
+     * Resolves the branch scope applied to a sale read.
      *
-     * <p>The branch sent in the request wins; when it is absent or blank the
-     * branch carried by the session token is used. When neither exists the
-     * result is {@code null}, meaning no branch filter is applied and totals
-     * cover the whole company between the dates.</p>
+     * <p>Precedence: {@code allBranches} (all company sales, including sales with
+     * branch and legacy branchless ones), then {@code withoutBranch} (only sales
+     * with no branch assigned). Otherwise the request {@code branchOid} wins,
+     * then the session token branch, and when neither exists all company sales.</p>
      *
      * @param requestedBranchOid Branch identifier supplied by the caller, may be null or blank.
-     * @return Branch identifier to filter by, or null for a company-wide read.
+     * @param allBranches Flag to bypass any branch filter.
+     * @param withoutBranch Flag to read only branchless sales.
+     * @return Branch filter to apply to repository reads and cache keys.
      */
-    private String resolveReadBranchOid(String requestedBranchOid) {
+    private SaleBranchFilter resolveReadBranchFilter(
+            String requestedBranchOid,
+            boolean allBranches,
+            boolean withoutBranch
+    ) {
+        if (allBranches) {
+            return SaleBranchFilter.all();
+        }
+        if (withoutBranch) {
+            return SaleBranchFilter.withoutBranch();
+        }
+        return SaleBranchFilter.byBranch(effectiveReadBranchOid(requestedBranchOid));
+    }
+
+    /**
+     * Resolves the branch identifier from the request or the session token.
+     *
+     * @param requestedBranchOid Branch identifier supplied by the caller.
+     * @return Trimmed branch identifier, or null when neither source has one.
+     */
+    private String effectiveReadBranchOid(String requestedBranchOid) {
         if (requestedBranchOid != null && !requestedBranchOid.isBlank()) {
             return requestedBranchOid.trim();
         }
@@ -385,7 +448,7 @@ public class SaleService {
     ) {
         return getSalesHistoryPage(
                 requestedCompanyOid, startDate, endDate, null, productName,
-                sortBy, sortDirection, cursor, direction, size);
+                sortBy, sortDirection, cursor, direction, size, false, false);
     }
 
     /**
@@ -415,6 +478,42 @@ public class SaleService {
             String direction,
             int size
     ) {
+        return getSalesHistoryPage(
+                requestedCompanyOid, startDate, endDate, requestedBranchOid, productName,
+                sortBy, sortDirection, cursor, direction, size, false, false);
+    }
+
+    /**
+     * Retrieves one cursor page of sales for the resolved branch scope.
+     *
+     * @param requestedCompanyOid Company identifier from the request, used when the session has none.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @param requestedBranchOid Branch identifier from the request, falls back to the session branch.
+     * @param productName Optional product name fragment to filter by.
+     * @param sortBy Sort field: {@code date} or {@code total}.
+     * @param sortDirection Sort direction: {@code asc} or {@code desc}.
+     * @param cursor Opaque boundary cursor, null for the first page.
+     * @param direction Navigation direction: {@code next} or {@code previous}.
+     * @param size Page size.
+     * @param allBranches True to include all company sales regardless of branch.
+     * @param withoutBranch True to include only sales without an assigned branch.
+     * @return Cursor page of sale responses.
+     */
+    public CursorPageResponse<SaleResponse> getSalesHistoryPage(
+            String requestedCompanyOid,
+            LocalDate startDate,
+            LocalDate endDate,
+            String requestedBranchOid,
+            String productName,
+            String sortBy,
+            String sortDirection,
+            String cursor,
+            String direction,
+            int size,
+            boolean allBranches,
+            boolean withoutBranch
+    ) {
         modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         String normalizedDirection = CursorCodec.normalizeDirection(direction);
         validateHistoryPageParams(size, sortBy, sortDirection, normalizedDirection);
@@ -432,7 +531,7 @@ public class SaleService {
         String cursorId = cursorParts != null ? cursorParts.id() : null;
 
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        String branchOid = resolveReadBranchOid(requestedBranchOid);
+        SaleBranchFilter branchFilter = resolveReadBranchFilter(requestedBranchOid, allBranches, withoutBranch);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
         String normalizedFilter = normalizeHistoryFilter(productName);
@@ -441,7 +540,7 @@ public class SaleService {
                 companyOid.value(),
                 startDateTime,
                 endDateTime,
-                branchOid != null ? branchOid : "",
+                branchFilter,
                 normalizedFilter,
                 normalizedSortBy,
                 ascending,
@@ -455,7 +554,7 @@ public class SaleService {
                     companyOid,
                     startDateTime,
                     endDateTime,
-                    branchOid,
+                    branchFilter,
                     normalizedFilter,
                     normalizedSortBy,
                     ascending,
@@ -584,15 +683,11 @@ public class SaleService {
             LocalDate startDate,
             LocalDate endDate
     ) {
-        return getHistorySummary(requestedCompanyOid, startDate, endDate, null);
+        return getHistorySummary(requestedCompanyOid, startDate, endDate, null, false, false);
     }
 
     /**
      * Computes the summary of the sales of the resolved branch within a range.
-     *
-     * <p>Sales are filtered by the resolved branch (request branch, else token
-     * branch, else all company sales). Expenses carry no branch attribute, so
-     * expenses of the company range are kept unchanged.</p>
      *
      * @param requestedCompanyOid Company identifier from the request, used when the session has none.
      * @param startDate Start date.
@@ -606,22 +701,48 @@ public class SaleService {
             LocalDate endDate,
             String requestedBranchOid
     ) {
+        return getHistorySummary(requestedCompanyOid, startDate, endDate, requestedBranchOid, false, false);
+    }
+
+    /**
+     * Computes the summary of the sales for the resolved branch scope within a range.
+     *
+     * <p>Sales are filtered by the resolved branch scope (all branches, specific
+     * branch or without branch). Expenses carry no branch attribute, so expenses
+     * of the company range are kept unchanged.</p>
+     *
+     * @param requestedCompanyOid Company identifier from the request, used when the session has none.
+     * @param startDate Start date.
+     * @param endDate End date.
+     * @param requestedBranchOid Branch identifier from the request, falls back to the session branch.
+     * @param allBranches True to include all company sales regardless of branch.
+     * @param withoutBranch True to include only sales without an assigned branch.
+     * @return Summary with the totals, gross profit and net profit.
+     */
+    public SaleHistorySummaryResponse getHistorySummary(
+            String requestedCompanyOid,
+            LocalDate startDate,
+            LocalDate endDate,
+            String requestedBranchOid,
+            boolean allBranches,
+            boolean withoutBranch
+    ) {
         modulePermissionChecker.requirePermission(ModuleConstants.SALES_LINK, ModulePermissionAction.VIEW);
         CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
-        String branchOid = resolveReadBranchOid(requestedBranchOid);
+        SaleBranchFilter branchFilter = resolveReadBranchFilter(requestedBranchOid, allBranches, withoutBranch);
         LocalDateTime startDateTime = DateUtils.startOfDay(startDate);
         LocalDateTime endDateTime = DateUtils.endOfDay(endDate);
         CompanyCacheKey key = CompanyCacheKey.of(
                 companyOid.value(),
                 startDateTime,
                 endDateTime,
-                branchOid != null ? branchOid : ""
+                branchFilter
         );
 
         return readThroughCache.get(
                 SaleConstants.CACHE_SALES_HISTORY_SUMMARY,
                 key,
-                () -> summarizeSales(companyOid, startDateTime, endDateTime, branchOid)
+                () -> summarizeSales(companyOid, startDateTime, endDateTime, branchFilter)
         );
     }
 
@@ -631,16 +752,16 @@ public class SaleService {
      * @param companyOid Owning company.
      * @param startDateTime Effective start of the range.
      * @param endDateTime Effective end of the range.
-     * @param branchOid Branch filter, null for all branches of the company.
+     * @param branchFilter Branch scope to filter sales.
      * @return Summary of the range.
      */
     private SaleHistorySummaryResponse summarizeSales(
             CompanyOid companyOid,
             LocalDateTime startDateTime,
             LocalDateTime endDateTime,
-            String branchOid
+            SaleBranchFilter branchFilter
     ) {
-        List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime, branchOid);
+        List<Sale> sales = saleRepository.findBySaleDateBetween(companyOid, startDateTime, endDateTime, branchFilter);
         List<Expense> expenses = expenseRepository.findActiveAndNotDeletedByCompanyAndDateRange(
                 companyOid,
                 startDateTime,

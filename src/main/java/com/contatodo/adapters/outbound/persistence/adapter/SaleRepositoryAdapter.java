@@ -7,6 +7,7 @@ import com.contatodo.adapters.outbound.persistence.mapper.SalePersistenceMapper;
 import com.contatodo.adapters.outbound.persistence.repository.SaleMongoRepository;
 import com.contatodo.domain.entities.Sale;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.SaleBranchFilter;
 import com.contatodo.domain.repositories.SaleRepository;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.utils.DateUtils;
@@ -131,10 +132,10 @@ public class SaleRepositoryAdapter implements SaleRepository {
      * {@inheritDoc}
      */
     @Override
-    public List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date, String branchOid) {
+    public List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date, SaleBranchFilter branchFilter) {
         LocalDateTime startOfDay = DateUtils.startOfDay(date);
         LocalDateTime endOfDay = DateUtils.endOfDay(date);
-        return findBySaleDateBetween(companyOid, startOfDay, endOfDay, branchOid);
+        return findBySaleDateBetween(companyOid, startOfDay, endOfDay, branchFilter);
     }
 
     /**
@@ -145,9 +146,9 @@ public class SaleRepositoryAdapter implements SaleRepository {
             CompanyOid companyOid,
             LocalDateTime startOfDay,
             LocalDateTime endOfDay,
-            String branchOid
+            SaleBranchFilter branchFilter
     ) {
-        Query query = scopedQuery(companyOid, branchOid);
+        Query query = scopedQuery(companyOid, branchFilter);
         query.addCriteria(Criteria.where(SalePersistenceConstants.SALE_DATE_FIELD)
                 .gte(startOfDay).lte(endOfDay));
         return toEntityList(query);
@@ -161,7 +162,7 @@ public class SaleRepositoryAdapter implements SaleRepository {
             CompanyOid companyOid,
             LocalDateTime startOfDay,
             LocalDateTime endOfDay,
-            String branchOid,
+            SaleBranchFilter branchFilter,
             String productName,
             String sortBy,
             boolean ascending,
@@ -171,7 +172,7 @@ public class SaleRepositoryAdapter implements SaleRepository {
             int limit,
             boolean forward
     ) {
-        Query query = scopedQuery(companyOid, branchOid);
+        Query query = scopedQuery(companyOid, branchFilter);
         query.addCriteria(Criteria.where(SalePersistenceConstants.SALE_DATE_FIELD)
                 .gte(startOfDay).lte(endOfDay));
 
@@ -317,22 +318,38 @@ public class SaleRepositoryAdapter implements SaleRepository {
     }
 
     /**
-     * Builds the company filter plus the optional branch filter.
+     * Builds the company filter plus the branch scope criteria.
      *
-     * <p>When a branch is supplied only sales stamped with that branch match,
-     * so legacy sales without {@code branchOid} stay out of branch-scoped
-     * reads. A blank branch leaves the query scoped by company alone.</p>
+     * <p>{@code BRANCH} matches only sales stamped with that branch (legacy
+     * sales stay out). {@code WITHOUT_BRANCH} matches sales with {@code branchOid}
+     * null or absent (Mongo {@code {branchOid: null}} matches both). {@code ALL}
+     * leaves the query scoped by company alone.</p>
      *
      * @param companyOid Owning company.
-     * @param branchOid Branch to filter by, may be null or blank.
-     * @return Query scoped to the given company and optional branch.
+     * @param branchFilter Branch scope, may be null (treated as all branches).
+     * @return Query scoped to the given company and branch scope.
      */
-    private Query scopedQuery(CompanyOid companyOid, String branchOid) {
+    private Query scopedQuery(CompanyOid companyOid, SaleBranchFilter branchFilter) {
         Query query = companyQuery(companyOid);
-        if (branchOid != null && !branchOid.isBlank()) {
-            query.addCriteria(Criteria.where(SalePersistenceConstants.BRANCH_OID_FIELD)
-                    .is(branchOid.trim()));
+        Criteria branchCriteria = branchCriteria(branchFilter);
+        if (branchCriteria != null) {
+            query.addCriteria(branchCriteria);
         }
         return query;
+    }
+
+    /**
+     * Builds the branch criteria for the given scope.
+     *
+     * @param branchFilter Branch scope, may be null.
+     * @return Branch criteria, or null when no branch restriction applies.
+     */
+    private Criteria branchCriteria(SaleBranchFilter branchFilter) {
+        SaleBranchFilter filter = branchFilter != null ? branchFilter : SaleBranchFilter.all();
+        return switch (filter.kind()) {
+            case BRANCH -> Criteria.where(SalePersistenceConstants.BRANCH_OID_FIELD).is(filter.branchOid());
+            case WITHOUT_BRANCH -> Criteria.where(SalePersistenceConstants.BRANCH_OID_FIELD).is(null);
+            case ALL -> null;
+        };
     }
 }
