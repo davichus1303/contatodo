@@ -14,6 +14,7 @@ public class SaleResponse {
     private List<SalePaymentMethodResponse> paymentMethods;
     private String userOid;
     private String byUserOid;
+    private String branchOid;
     private Double totalCost;
     private Double originalTotalPrice;
     private Double totalSalePrice;
@@ -78,6 +79,14 @@ public class SaleResponse {
 
     public void setByUserOid(String byUserOid) {
         this.byUserOid = byUserOid;
+    }
+
+    public String getBranchOid() {
+        return branchOid;
+    }
+
+    public void setBranchOid(String branchOid) {
+        this.branchOid = branchOid;
     }
 
     public Double getTotalCost() {

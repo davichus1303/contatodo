@@ -37,6 +37,7 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
         document.setCompanyOid(sale.getCompanyOid() != null
                 ? sale.getCompanyOid().value()
                 : null);
+        document.setBranchOid(sale.getBranchOid());
         document.setTotalCost(sale.getTotalCost());
         document.setOriginalTotalPrice(sale.getOriginalTotalPrice());
         document.setTotalSalePrice(sale.getTotalSalePrice());
@@ -66,6 +67,7 @@ public class SalePersistenceMapper implements PersistenceMapper<SaleDocument, Sa
                 .companyOid(document.getCompanyOid() != null
                         ? CompanyOid.of(document.getCompanyOid())
                         : null)
+                .branchOid(document.getBranchOid())
                 .totalCost(document.getTotalCost())
                 .originalTotalPrice(document.getOriginalTotalPrice())
                 .totalSalePrice(document.getTotalSalePrice())

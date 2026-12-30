@@ -55,15 +55,19 @@ public class SaleController {
      * Retrieves today's sales.
      *
      * <p>The owning company comes from the session token; when the session has
-     * none, the {@code companyOid} parameter is used instead.</p>
+     * none, the {@code companyOid} parameter is used instead. The branch comes
+     * from {@code branchOid} when sent, otherwise from the session token, and
+     * when neither exists no branch filter is applied.</p>
      *
      * @param companyOid Owning company, used when the session has no company claim.
+     * @param branchOid Optional branch to filter by; falls back to the token branch.
      * @return List of sales.
      */
     @GetMapping
     public ResponseEntity<ApiResponse<List<SaleResponse>>> getTodaySales(
-            @RequestParam(required = false) String companyOid) {
-        List<SaleResponse> sales = saleService.getTodaySales(companyOid);
+            @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String branchOid) {
+        List<SaleResponse> sales = saleService.getTodaySales(companyOid, branchOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, sales);
     }
 
@@ -71,9 +75,12 @@ public class SaleController {
      * Retrieves sales by date.
      *
      * <p>The owning company comes from the session token; when the session has
-     * none, the {@code companyOid} parameter is used instead.</p>
+     * none, the {@code companyOid} parameter is used instead. The branch comes
+     * from {@code branchOid} when sent, otherwise from the session token, and
+     * when neither exists no branch filter is applied.</p>
      *
      * @param companyOid Owning company, used when the session has no company claim.
+     * @param branchOid Optional branch to filter by; falls back to the token branch.
      * @param startDate Start date.
      * @param endDate End date.
      * @return List of sales.
@@ -81,9 +88,10 @@ public class SaleController {
     @GetMapping("/date-range")
     public ResponseEntity<ApiResponse<List<SaleResponse>>> getSalesByDateRange(
             @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String branchOid,
             @RequestParam LocalDate startDate,
             @RequestParam LocalDate endDate) {
-        List<SaleResponse> sales = saleService.getSalesByDateRange(companyOid, startDate, endDate);
+        List<SaleResponse> sales = saleService.getSalesByDateRange(companyOid, startDate, endDate, branchOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, sales);
     }
 
@@ -91,12 +99,15 @@ public class SaleController {
      * Retrieves one cursor page of sales by date range with an optional product name filter.
      *
      * <p>The owning company comes from the session token; when the session has
-     * none, the {@code companyOid} parameter is used instead. The product filter
+     * none, the {@code companyOid} parameter is used instead. The branch comes
+     * from {@code branchOid} when sent, otherwise from the session token, and
+     * when neither exists no branch filter is applied. The product filter
      * matches any sale line whose product name contains the term, ignoring
      * case. Navigation is keyset based: send back the {@code nextCursor} or
      * {@code previousCursor} of a response.</p>
      *
      * @param companyOid Owning company, used when the session has no company claim.
+     * @param branchOid Optional branch to filter by; falls back to the token branch.
      * @param startDate Start date.
      * @param endDate End date.
      * @param productName Optional product name fragment to filter by.
@@ -110,6 +121,7 @@ public class SaleController {
     @GetMapping("/date-range/page")
     public ResponseEntity<ApiResponse<CursorPageResponse<SaleResponse>>> getSalesHistoryPage(
             @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String branchOid,
             @RequestParam LocalDate startDate,
             @RequestParam LocalDate endDate,
             @RequestParam(required = false) String productName,
@@ -119,18 +131,19 @@ public class SaleController {
             @RequestParam(defaultValue = CursorConstants.DIRECTION_NEXT) String direction,
             @RequestParam(defaultValue = SaleConstants.SALES_HISTORY_PAGE_DEFAULT_SIZE) int size) {
         CursorPageResponse<SaleResponse> sales = saleService.getSalesHistoryPage(
-                companyOid, startDate, endDate, productName, sortBy, sortDirection, cursor, direction, size);
+                companyOid, startDate, endDate, branchOid, productName, sortBy, sortDirection, cursor, direction, size);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, sales);
     }
 
     /**
      * Retrieves the aggregated summary of the sales history.
      *
-     * <p>Uses the same company and date range as the history list and includes
-     * the expenses of the range. Gross profit and net profit are calculated by
-     * the backend.</p>
+     * <p>Uses the same company, branch and date range as the history list and
+     * includes the expenses of the company range (expenses carry no branch).
+     * Gross profit and net profit are calculated by the backend.</p>
      *
      * @param companyOid Owning company, used when the session has no company claim.
+     * @param branchOid Optional branch to filter sales by; falls back to the token branch.
      * @param startDate Start date.
      * @param endDate End date.
      * @return Summary with the totals, gross profit and net profit.
@@ -138,9 +151,10 @@ public class SaleController {
     @GetMapping("/history-summary")
     public ResponseEntity<ApiResponse<SaleHistorySummaryResponse>> getHistorySummary(
             @RequestParam(required = false) String companyOid,
+            @RequestParam(required = false) String branchOid,
             @RequestParam LocalDate startDate,
             @RequestParam LocalDate endDate) {
-        SaleHistorySummaryResponse summary = saleService.getHistorySummary(companyOid, startDate, endDate);
+        SaleHistorySummaryResponse summary = saleService.getHistorySummary(companyOid, startDate, endDate, branchOid);
         return WebResponses.ok(ResponseConstants.SUCCESS_MESSAGE, summary);
     }
 }

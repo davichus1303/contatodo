@@ -33,26 +33,33 @@ public interface SaleRepository {
     long nextSaleNumber(CompanyOid companyOid);
 
     /**
-     * Finds sales on a specific date for the given company.
+     * Finds sales on a specific date for the given company and optional branch.
      *
      * @param companyOid Owning company, {@code null} keeps sales without a company.
      * @param date Sale date.
+     * @param branchOid Branch to filter by, {@code null} or blank applies no branch filter.
      * @return List of sales.
      */
-    List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date);
+    List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date, String branchOid);
 
     /**
-     * Finds sales within a date range for the given company.
+     * Finds sales within a date range for the given company and optional branch.
      *
      * @param companyOid Owning company, {@code null} keeps sales without a company.
      * @param startOfDay Start of the range.
      * @param endOfDay End of the range.
+     * @param branchOid Branch to filter by, {@code null} or blank applies no branch filter.
      * @return List of sales.
      */
-    List<Sale> findBySaleDateBetween(CompanyOid companyOid, LocalDateTime startOfDay, LocalDateTime endOfDay);
+    List<Sale> findBySaleDateBetween(
+            CompanyOid companyOid,
+            LocalDateTime startOfDay,
+            LocalDateTime endOfDay,
+            String branchOid
+    );
 
     /**
-     * Finds a cursor page of sales within a date range for the given company.
+     * Finds a cursor page of sales within a date range for the given company and optional branch.
      *
      * <p>When {@code productName} is not blank only the sales containing a
      * product whose name matches that fragment are returned. Sorting is limited
@@ -64,6 +71,7 @@ public interface SaleRepository {
      * @param companyOid Owning company, {@code null} keeps sales without a company.
      * @param startOfDay Start of the range.
      * @param endOfDay End of the range.
+     * @param branchOid Branch to filter by, {@code null} or blank applies no branch filter.
      * @param productName Optional product name fragment to filter by.
      * @param sortBy Sort field: {@code date} or {@code total}.
      * @param ascending Whether the sort is ascending.
@@ -78,6 +86,7 @@ public interface SaleRepository {
             CompanyOid companyOid,
             LocalDateTime startOfDay,
             LocalDateTime endOfDay,
+            String branchOid,
             String productName,
             String sortBy,
             boolean ascending,

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -116,5 +117,30 @@ class SaleTest {
                         .products(List.of(product("p", "Cafe", 0, 10.0)))
                         .byUserOid("u")
                         .build());
+    }
+
+    @Test
+    void placeWithBranchStoresTrimmedBranchAndBlankNormalizesToNull() {
+        Sale withBranch = Sale.place(
+                1L,
+                List.of(product("product-1", "Cafe", 2, 40.0)),
+                "user-1",
+                null,
+                null,
+                null,
+                "  branch-1  "
+        );
+        Sale blankBranch = Sale.place(
+                2L,
+                List.of(product("product-1", "Cafe", 2, 40.0)),
+                "user-1",
+                null,
+                null,
+                null,
+                "   "
+        );
+
+        assertEquals("branch-1", withBranch.getBranchOid());
+        assertNull(blankBranch.getBranchOid());
     }
 }

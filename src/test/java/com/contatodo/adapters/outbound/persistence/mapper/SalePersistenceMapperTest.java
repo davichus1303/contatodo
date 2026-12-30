@@ -236,4 +236,32 @@ class SalePersistenceMapperTest {
         document.setUnitPublicCost(15.0);
         return document;
     }
+
+    @Test
+    void branchOidSurvivesDocumentRoundTrip() {
+        Sale sale = Sale.builder()
+                .id("sale-1")
+                .saleNumber(1L)
+                .products(List.of(product("product-1", "Cafe", 2, 40.0)))
+                .byUserOid("user-1")
+                .branchOid("branch-1")
+                .build();
+
+        SaleDocument document = mapper.toDocument(sale);
+        Sale mapped = mapper.toEntity(document);
+
+        assertEquals("branch-1", document.getBranchOid());
+        assertEquals("branch-1", mapped.getBranchOid());
+    }
+
+    @Test
+    void legacyDocumentWithoutBranchMapsToNullBranch() {
+        SaleDocument document = new SaleDocument();
+        document.setId("sale-legacy");
+        document.setSaleNumber(1L);
+        document.setUserOid("user-1");
+        document.setProducts(List.of(productDocument("product-1", "Cafe", 2)));
+
+        assertNull(mapper.toEntity(document).getBranchOid());
+    }
 }

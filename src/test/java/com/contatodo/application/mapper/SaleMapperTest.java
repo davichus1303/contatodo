@@ -178,4 +178,18 @@ class SaleMapperTest {
 
         assertNull(response.getPaymentMethods());
     }
+
+    @Test
+    void mapsBranchOidToTheResponse() {
+        Sale sale = Sale.builder()
+                .id("sale-1")
+                .saleNumber(1L)
+                .products(List.of(product("product-0", "Cafe", "uom-1")))
+                .byUserOid("user-1")
+                .branchOid("branch-1")
+                .build();
+
+        assertEquals("branch-1", mapper.toResponse(sale).getBranchOid());
+        assertNull(mapper.toResponse(this.sale("uom-1")).getBranchOid());
+    }
 }

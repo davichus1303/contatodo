@@ -131,18 +131,23 @@ public class SaleRepositoryAdapter implements SaleRepository {
      * {@inheritDoc}
      */
     @Override
-    public List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date) {
+    public List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date, String branchOid) {
         LocalDateTime startOfDay = DateUtils.startOfDay(date);
         LocalDateTime endOfDay = DateUtils.endOfDay(date);
-        return findBySaleDateBetween(companyOid, startOfDay, endOfDay);
+        return findBySaleDateBetween(companyOid, startOfDay, endOfDay, branchOid);
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public List<Sale> findBySaleDateBetween(CompanyOid companyOid, LocalDateTime startOfDay, LocalDateTime endOfDay) {
-        Query query = companyQuery(companyOid);
+    public List<Sale> findBySaleDateBetween(
+            CompanyOid companyOid,
+            LocalDateTime startOfDay,
+            LocalDateTime endOfDay,
+            String branchOid
+    ) {
+        Query query = scopedQuery(companyOid, branchOid);
         query.addCriteria(Criteria.where(SalePersistenceConstants.SALE_DATE_FIELD)
                 .gte(startOfDay).lte(endOfDay));
         return toEntityList(query);
@@ -156,6 +161,7 @@ public class SaleRepositoryAdapter implements SaleRepository {
             CompanyOid companyOid,
             LocalDateTime startOfDay,
             LocalDateTime endOfDay,
+            String branchOid,
             String productName,
             String sortBy,
             boolean ascending,
@@ -165,7 +171,7 @@ public class SaleRepositoryAdapter implements SaleRepository {
             int limit,
             boolean forward
     ) {
-        Query query = companyQuery(companyOid);
+        Query query = scopedQuery(companyOid, branchOid);
         query.addCriteria(Criteria.where(SalePersistenceConstants.SALE_DATE_FIELD)
                 .gte(startOfDay).lte(endOfDay));
 
@@ -308,5 +314,25 @@ public class SaleRepositoryAdapter implements SaleRepository {
     private Query companyQuery(CompanyOid companyOid) {
         return Query.query(Criteria.where(SalePersistenceConstants.COMPANY_OID_FIELD)
                 .is(companyOid != null ? companyOid.value() : null));
+    }
+
+    /**
+     * Builds the company filter plus the optional branch filter.
+     *
+     * <p>When a branch is supplied only sales stamped with that branch match,
+     * so legacy sales without {@code branchOid} stay out of branch-scoped
+     * reads. A blank branch leaves the query scoped by company alone.</p>
+     *
+     * @param companyOid Owning company.
+     * @param branchOid Branch to filter by, may be null or blank.
+     * @return Query scoped to the given company and optional branch.
+     */
+    private Query scopedQuery(CompanyOid companyOid, String branchOid) {
+        Query query = companyQuery(companyOid);
+        if (branchOid != null && !branchOid.isBlank()) {
+            query.addCriteria(Criteria.where(SalePersistenceConstants.BRANCH_OID_FIELD)
+                    .is(branchOid.trim()));
+        }
+        return query;
     }
 }

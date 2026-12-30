@@ -197,7 +197,7 @@ class SaleRepositoryAdapterTest {
         when(persistenceMapper.toEntity(document)).thenReturn(sale);
 
         List<Sale> result = adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, "  ceviche  ", "total", false,
+                CompanyOid.of("company-1"), start, end, null, "  ceviche  ", "total", false,
                 120.0, null, "s1", 11, true);
 
         assertEquals(List.of(sale), result);
@@ -225,7 +225,7 @@ class SaleRepositoryAdapterTest {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
         adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, "   ", "date", false, null, null, null, 6, true);
+                CompanyOid.of("company-1"), start, end, null, "   ", "date", false, null, null, null, 6, true);
 
         Query findQuery = captureQuery();
         assertFalse(findQuery.getQueryObject().containsKey("$and"));
@@ -240,7 +240,7 @@ class SaleRepositoryAdapterTest {
         when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
 
         adapter.findCursorPageBySaleDateBetween(
-                null, start, end, null, "date", true, null, null, null, 10, true);
+                null, start, end, null, null, "date", true, null, null, null, 10, true);
 
         Query findQuery = captureQuery();
         assertTrue(findQuery.getQueryObject().containsKey("companyOid"));
@@ -254,7 +254,7 @@ class SaleRepositoryAdapterTest {
         LocalDateTime boundary = LocalDateTime.of(2026, 9, 15, 12, 0, 0);
 
         adapter.findCursorPageBySaleDateBetween(
-                CompanyOid.of("company-1"), start, end, null, "date", false,
+                CompanyOid.of("company-1"), start, end, null, null, "date", false,
                 null, boundary, "s1", 11, false);
 
         Query findQuery = captureQuery();
@@ -262,6 +262,57 @@ class SaleRepositoryAdapterTest {
         assertEquals(1, findQuery.getSortObject().get("saleDate"));
         assertEquals(1, findQuery.getSortObject().get("_id"));
         assertEquals(11, findQuery.getLimit());
+    }
+
+    @Test
+    void findCursorPageFiltersByTrimmedBranchWhenBranchIsProvided() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findCursorPageBySaleDateBetween(
+                CompanyOid.of("company-1"), start, end, "  branch-1  ", null, "date", false,
+                null, null, null, 11, true);
+
+        Query findQuery = captureQuery();
+        assertEquals("company-1", findQuery.getQueryObject().get("companyOid"));
+        assertEquals("branch-1", findQuery.getQueryObject().get("branchOid"));
+        assertFalse(findQuery.getQueryObject().containsKey("$and"));
+    }
+
+    @Test
+    void findCursorPageOmitsBranchCriteriaWhenBranchIsNullOrBlank() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findCursorPageBySaleDateBetween(
+                CompanyOid.of("company-1"), start, end, "   ", null, "date", false,
+                null, null, null, 11, true);
+
+        assertFalse(captureQuery().getQueryObject().containsKey("branchOid"));
+    }
+
+    @Test
+    void findBySaleDateBetweenScopesByCompanyBranchAndDateRange() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findBySaleDateBetween(CompanyOid.of("company-1"), start, end, "branch-2");
+
+        Query findQuery = captureQuery();
+        assertEquals("company-1", findQuery.getQueryObject().get("companyOid"));
+        assertEquals("branch-2", findQuery.getQueryObject().get("branchOid"));
+        Document dateRange = (Document) findQuery.getQueryObject().get("saleDate");
+        assertEquals(start, dateRange.get("$gte"));
+        assertEquals(end, dateRange.get("$lte"));
+    }
+
+    @Test
+    void findBySaleDateOmitsBranchCriteriaWhenBranchIsNull() {
+        when(mongoTemplate.find(any(Query.class), eq(SaleDocument.class))).thenReturn(List.of());
+
+        adapter.findBySaleDate(CompanyOid.of("company-1"), start.toLocalDate(), null);
+
+        Query findQuery = captureQuery();
+        assertEquals("company-1", findQuery.getQueryObject().get("companyOid"));
+        assertFalse(findQuery.getQueryObject().containsKey("branchOid"));
+        assertTrue(findQuery.getQueryObject().containsKey("saleDate"));
     }
 
     private Query captureQuery() {
