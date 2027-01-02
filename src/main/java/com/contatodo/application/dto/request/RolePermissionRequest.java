@@ -1,5 +1,6 @@
 package com.contatodo.application.dto.request;
 
+import com.contatodo.shared.constants.ValidationConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -8,10 +9,10 @@ import jakarta.validation.constraints.NotNull;
  */
 public class RolePermissionRequest {
 
-    @NotBlank(message = "Module identifier is required")
+    @NotBlank(message = ValidationConstants.MODULE_IDENTIFIER_NOT_BLANK)
     private String moduleOid;
 
-    @NotNull(message = "Permissions are required")
+    @NotNull(message = ValidationConstants.PERMISSIONS_REQUIRED)
     private Permissions permissions;
 
     /**

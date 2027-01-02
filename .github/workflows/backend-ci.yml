@@ -57,7 +57,7 @@ jobs:
   cd:
     name: CD - Build & Push Docker
 
-    if: github.event_name == 'push' && (github.ref_name == 'master' || github.ref_name == 'main')
+    if: github.event_name == 'push' && github.ref_name == 'master'
 
     runs-on: ubuntu-latest
 
@@ -127,6 +127,9 @@ jobs:
       SSH_HOST: ${{ secrets.SSH_HOST }}
       SSH_USER: ${{ secrets.SSH_USER }}
       SSH_PORT: ${{ secrets.SSH_PORT }}
+      BASTION_SSH_HOST: ${{ secrets.BASTION_SSH_HOST }}
+      BASTION_SSH_USER: ${{ secrets.BASTION_SSH_USER }}
+      BASTION_SSH_PORT: ${{ secrets.BASTION_SSH_PORT || '22' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -163,6 +166,10 @@ jobs:
           username: ${{ env.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ env.SSH_PORT }}
+          proxy_host: ${{ env.BASTION_SSH_HOST }}
+          proxy_username: ${{ env.BASTION_SSH_USER }}
+          proxy_key: ${{ secrets.BASTION_SSH_PRIVATE_KEY }}
+          proxy_port: ${{ env.BASTION_SSH_PORT }}
           source: ".deploy-out/contatodo.env,deploy/docker-compose.ec2.yml,deploy/deploy-ec2.sh"
           target: "/tmp/contatodo-deploy-${{ github.run_id }}"
           overwrite: true
@@ -174,6 +181,10 @@ jobs:
           username: ${{ env.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ env.SSH_PORT }}
+          proxy_host: ${{ env.BASTION_SSH_HOST }}
+          proxy_username: ${{ env.BASTION_SSH_USER }}
+          proxy_key: ${{ secrets.BASTION_SSH_PRIVATE_KEY }}
+          proxy_port: ${{ env.BASTION_SSH_PORT }}
           script: |
             set -eu
 

@@ -1,6 +1,8 @@
 package com.contatodo.application.dto.request;
 
 
+import com.contatodo.application.dto.ProductBranchDto;
+
 import java.util.List;
 
 /**
@@ -19,6 +21,7 @@ public class UpdateProductRequest {
     private Double unitPublicCost;
     private String urlPhoto;
     private Boolean isActive;
+    private List<ProductBranchDto> branches;
 
     public String getName() {
         return name;
@@ -106,5 +109,13 @@ public class UpdateProductRequest {
 
     public void setIsActive(Boolean isActive) {
         this.isActive = isActive;
+    }
+
+    public List<ProductBranchDto> getBranches() {
+        return branches;
+    }
+
+    public void setBranches(List<ProductBranchDto> branches) {
+        this.branches = branches;
     }
 }

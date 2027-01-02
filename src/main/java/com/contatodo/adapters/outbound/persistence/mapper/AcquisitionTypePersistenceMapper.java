@@ -2,6 +2,7 @@ package com.contatodo.adapters.outbound.persistence.mapper;
 
 import com.contatodo.adapters.outbound.persistence.document.AcquisitionTypeDocument;
 import com.contatodo.domain.entities.AcquisitionType;
+import com.contatodo.domain.model.CompanyOid;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -29,6 +30,8 @@ public class AcquisitionTypePersistenceMapper implements PersistenceMapper<Acqui
         document.setIsActive(acquisitionType.getIsActive());
         document.setIsDeleted(acquisitionType.getIsDeleted());
         document.setAffectsInventory(acquisitionType.getAffectsInventory());
+        document.setCompanyOid(acquisitionType.getCompanyOid() != null
+                ? acquisitionType.getCompanyOid().value() : null);
         document.setCreatedDate(acquisitionType.getCreatedDate());
         document.setUpdatedDate(acquisitionType.getUpdatedDate());
         return document;
@@ -50,6 +53,8 @@ public class AcquisitionTypePersistenceMapper implements PersistenceMapper<Acqui
                 .isActive(document.getIsActive())
                 .isDeleted(document.getIsDeleted())
                 .affectsInventory(document.getAffectsInventory())
+                .companyOid(document.getCompanyOid() != null && !document.getCompanyOid().isBlank()
+                        ? CompanyOid.of(document.getCompanyOid()) : null)
                 .createdDate(document.getCreatedDate())
                 .updatedDate(document.getUpdatedDate())
                 .build();

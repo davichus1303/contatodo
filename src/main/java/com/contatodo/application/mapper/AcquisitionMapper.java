@@ -4,6 +4,7 @@ import com.contatodo.application.dto.request.CreateAcquisitionRequest;
 import com.contatodo.application.dto.response.AcquisitionResponse;
 import com.contatodo.domain.entities.Acquisition;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.shared.constants.AcquisitionConstants;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -127,14 +128,14 @@ public class AcquisitionMapper {
                     } else {
                         productName = acquisition.getProductName();
                     }
-                    // Fallback to "Unknown" if both are null
+                    // Fallback to the unknown label if both are null
                     if (productName == null) {
-                        productName = "Unknown";
+                        productName = AcquisitionConstants.UNKNOWN_LABEL;
                     }
                     return toResponse(
                             acquisition,
                             productName,
-                            acquisitionTypes.getOrDefault(acquisition.getAcquisitionTypeOid(), "Unknown")
+                            acquisitionTypes.getOrDefault(acquisition.getAcquisitionTypeOid(), AcquisitionConstants.UNKNOWN_LABEL)
                     );
                 })
                 .toList();

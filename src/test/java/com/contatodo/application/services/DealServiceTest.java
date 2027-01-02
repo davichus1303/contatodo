@@ -4,9 +4,16 @@ import com.contatodo.application.dto.request.CreateDealRequest;
 import com.contatodo.application.dto.request.UpdateDealRequest;
 import com.contatodo.application.dto.response.DealResponse;
 import com.contatodo.application.mapper.DealMapper;
+import com.contatodo.application.port.ModulePermissionChecker;
+import com.contatodo.application.validators.DealValidator;
+import com.contatodo.shared.validators.FieldValidator;
 import com.contatodo.domain.entities.Deal;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.DealRepository;
+import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.ModuleConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +30,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -42,6 +50,9 @@ class DealServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private DealService dealService;
 
     @BeforeEach
@@ -50,7 +61,9 @@ class DealServiceTest {
                 dealRepository,
                 new DealMapper(),
                 companyService,
-                new ConcurrentMapCacheManager()
+                new ConcurrentMapCacheManager(),
+                new DealValidator(new FieldValidator()),
+                modulePermissionChecker
         );
     }
 
@@ -77,6 +90,27 @@ class DealServiceTest {
         dealService.getOffersByProduct(COMPANY_OID, "product-1");
 
         verify(dealRepository, times(1)).findActiveByCompanyAndProduct(CompanyOid.of(COMPANY_OID), "product-1");
+    }
+
+    @Test
+    void getOffersByProductWorksWithoutModulePermission() {
+        when(companyService.resolveReadCompanyOid(COMPANY_OID)).thenReturn(CompanyOid.of(COMPANY_OID));
+        when(dealRepository.findActiveByCompanyAndProduct(CompanyOid.of(COMPANY_OID), "product-1"))
+                .thenReturn(List.of());
+
+        dealService.getOffersByProduct(COMPANY_OID, "product-1");
+
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
+    }
+
+    @Test
+    void getDealsByCompanyRequiresTheViewPermission() {
+        doThrow(new AccessDeniedException(AuthConstants.ACCESS_DENIED))
+                .when(modulePermissionChecker)
+                .requirePermission(ModuleConstants.DEALS_LINK, ModulePermissionAction.VIEW);
+
+        assertThrows(AccessDeniedException.class, () -> dealService.getDealsByCompany(COMPANY_OID));
+        verify(companyService, never()).resolveReadCompanyOid(any());
     }
 
     @Test

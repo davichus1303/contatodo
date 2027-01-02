@@ -14,8 +14,9 @@ import java.util.Objects;
  * Domain entity representing a sale.
  *
  * <p>Instances are immutable. A sale groups one or more product lines and can
- * only be created through {@link #place(Long, List, String, String, CompanyOid)},
- * which enforces the business rule that every sale must generate profit.
+ * only be created through {@link #place(Long, List, String, String, CompanyOid)}
+ * (or its overload that accepts payment methods), which enforces the business
+ * rule that every sale must generate profit. Payment methods are optional.
  * Hydration from persistence uses {@link Builder#build()}, which only checks
  * structural integrity so legacy data can still be read.</p>
  */
@@ -27,11 +28,13 @@ public final class Sale {
     private final String userOid;
     private final String byUserOid;
     private final CompanyOid companyOid;
+    private final String branchOid;
     private final Double totalCost;
     private final Double originalTotalPrice;
     private final Double totalSalePrice;
     private final LocalDateTime saleDate;
     private final String notes;
+    private final List<SalePaymentMethod> paymentMethods;
     private final LocalDateTime createdDate;
     private final LocalDateTime updatedDate;
     private final Boolean isDeleted;
@@ -48,11 +51,13 @@ public final class Sale {
         this.userOid = builder.userOid != null ? builder.userOid : builder.byUserOid;
         this.byUserOid = builder.byUserOid != null ? builder.byUserOid : builder.userOid;
         this.companyOid = builder.companyOid;
+        this.branchOid = normalizeBranchOid(builder.branchOid);
         this.totalCost = builder.totalCost;
         this.originalTotalPrice = builder.originalTotalPrice;
         this.totalSalePrice = builder.totalSalePrice;
         this.saleDate = builder.saleDate;
         this.notes = builder.notes;
+        this.paymentMethods = builder.paymentMethods == null ? null : List.copyOf(builder.paymentMethods);
         this.createdDate = builder.createdDate;
         this.updatedDate = builder.updatedDate;
         this.isDeleted = builder.isDeleted;
@@ -70,7 +75,7 @@ public final class Sale {
     /**
      * Places a new sale enforcing the profit invariant.
      *
-     * @param saleNumber Sequential daily sale number.
+     * @param saleNumber Sequential sale number.
      * @param products Product lines included in the sale.
      * @param userOid Selling user identifier.
      * @param notes Optional sale notes.
@@ -86,7 +91,57 @@ public final class Sale {
             String notes,
             CompanyOid companyOid
     ) {
-        Objects.requireNonNull(products, "Sale products must not be null");
+        return place(saleNumber, products, userOid, notes, companyOid, null, null);
+    }
+
+    /**
+     * Places a new sale enforcing the profit invariant.
+     *
+     * @param saleNumber Sequential sale number.
+     * @param products Product lines included in the sale.
+     * @param userOid Selling user identifier.
+     * @param notes Optional sale notes.
+     * @param companyOid Owning company identifier (null for root).
+     * @param paymentMethods Optional payment methods assigned to the sale.
+     * @return Immutable sale ready to persist.
+     * @throws SaleWithoutProfitException if the sale price does not exceed the total cost.
+     * @throws com.contatodo.domain.exception.InvalidEntityStateException if mandatory fields are missing.
+     */
+    public static Sale place(
+            Long saleNumber,
+            List<SaleProduct> products,
+            String userOid,
+            String notes,
+            CompanyOid companyOid,
+            List<SalePaymentMethod> paymentMethods
+    ) {
+        return place(saleNumber, products, userOid, notes, companyOid, paymentMethods, null);
+    }
+
+    /**
+     * Places a new sale enforcing the profit invariant and recording its branch.
+     *
+     * @param saleNumber Sequential sale number.
+     * @param products Product lines included in the sale.
+     * @param userOid Selling user identifier.
+     * @param notes Optional sale notes.
+     * @param companyOid Owning company identifier (null for root).
+     * @param paymentMethods Optional payment methods assigned to the sale.
+     * @param branchOid Branch the sale belongs to, blank or null when none applies.
+     * @return Immutable sale ready to persist.
+     * @throws SaleWithoutProfitException if the sale price does not exceed the total cost.
+     * @throws com.contatodo.domain.exception.InvalidEntityStateException if mandatory fields are missing.
+     */
+    public static Sale place(
+            Long saleNumber,
+            List<SaleProduct> products,
+            String userOid,
+            String notes,
+            CompanyOid companyOid,
+            List<SalePaymentMethod> paymentMethods,
+            String branchOid
+    ) {
+        Objects.requireNonNull(products, SaleConstants.SALE_PRODUCTS_NOT_NULL);
         Money totalCost = Money.zero();
         Money originalTotalPrice = Money.zero();
         Money totalSalePrice = Money.zero();
@@ -106,15 +161,21 @@ public final class Sale {
                 .userOid(userOid)
                 .byUserOid(userOid)
                 .companyOid(companyOid)
+                .branchOid(branchOid)
                 .totalCost(totalCost.toDouble())
                 .originalTotalPrice(originalTotalPrice.toDouble())
                 .totalSalePrice(totalSalePrice.toDouble())
                 .saleDate(now)
                 .notes(notes)
+                .paymentMethods(paymentMethods)
                 .createdDate(now)
                 .updatedDate(now)
                 .isDeleted(false)
                 .build();
+    }
+
+    private static String normalizeBranchOid(String branchOid) {
+        return branchOid == null || branchOid.isBlank() ? null : branchOid.trim();
     }
 
     public String getId() {
@@ -151,6 +212,15 @@ public final class Sale {
         return companyOid;
     }
 
+    /**
+     * Gets the branch the sale was recorded for.
+     *
+     * @return Branch identifier, or null for sales without a branch.
+     */
+    public String getBranchOid() {
+        return branchOid;
+    }
+
     public Double getTotalCost() {
         return totalCost;
     }
@@ -169,6 +239,15 @@ public final class Sale {
 
     public String getNotes() {
         return notes;
+    }
+
+    /**
+     * Gets the payment methods assigned to the sale.
+     *
+     * @return Unmodifiable list of payment methods, or null when not provided.
+     */
+    public List<SalePaymentMethod> getPaymentMethods() {
+        return paymentMethods;
     }
 
     public LocalDateTime getCreatedDate() {
@@ -194,11 +273,13 @@ public final class Sale {
         private String userOid;
         private String byUserOid;
         private CompanyOid companyOid;
+        private String branchOid;
         private Double totalCost;
         private Double originalTotalPrice;
         private Double totalSalePrice;
         private LocalDateTime saleDate;
         private String notes;
+        private List<SalePaymentMethod> paymentMethods;
         private LocalDateTime createdDate;
         private LocalDateTime updatedDate;
         private Boolean isDeleted;
@@ -270,6 +351,17 @@ public final class Sale {
         }
 
         /**
+         * Sets the branch the sale was recorded for.
+         *
+         * @param branchOid Branch identifier.
+         * @return This builder.
+         */
+        public Builder branchOid(String branchOid) {
+            this.branchOid = branchOid;
+            return this;
+        }
+
+        /**
          * Sets the total cost.
          *
          * @param totalCost Total cost.
@@ -321,6 +413,17 @@ public final class Sale {
          */
         public Builder notes(String notes) {
             this.notes = notes;
+            return this;
+        }
+
+        /**
+         * Sets the optional payment methods assigned to the sale.
+         *
+         * @param paymentMethods Payment method lines.
+         * @return This builder.
+         */
+        public Builder paymentMethods(List<SalePaymentMethod> paymentMethods) {
+            this.paymentMethods = paymentMethods;
             return this;
         }
 

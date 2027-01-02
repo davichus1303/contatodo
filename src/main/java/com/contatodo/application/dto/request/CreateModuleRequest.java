@@ -1,5 +1,6 @@
 package com.contatodo.application.dto.request;
 
+import com.contatodo.shared.constants.ValidationConstants;
 import jakarta.validation.constraints.NotBlank;
 
 /**
@@ -7,10 +8,10 @@ import jakarta.validation.constraints.NotBlank;
  */
 public class CreateModuleRequest {
 
-    @NotBlank(message = "Module name is required")
+    @NotBlank(message = ValidationConstants.MODULE_NAME_NOT_BLANK)
     private String name;
 
-    @NotBlank(message = "Module link is required")
+    @NotBlank(message = ValidationConstants.MODULE_LINK_NOT_BLANK)
     private String link;
 
     /**

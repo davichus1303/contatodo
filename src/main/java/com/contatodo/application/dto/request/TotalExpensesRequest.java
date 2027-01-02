@@ -1,5 +1,6 @@
 package com.contatodo.application.dto.request;
 
+import com.contatodo.shared.constants.ValidationConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -8,10 +9,10 @@ import jakarta.validation.constraints.NotNull;
  */
 public class TotalExpensesRequest {
 
-    @NotBlank(message = "Start date is required")
+    @NotBlank(message = ValidationConstants.START_DATE_NOT_BLANK)
     private String startDate;
 
-    @NotBlank(message = "End date is required")
+    @NotBlank(message = ValidationConstants.END_DATE_NOT_BLANK)
     private String endDate;
 
     /**

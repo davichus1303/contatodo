@@ -10,6 +10,9 @@ public final class ResponseConstants {
     public static final String DELETED_MESSAGE = "Deleted successfully.";
     public static final String UPDATED_MESSAGE = "Updated successfully.";
     public static final String CREATED_MESSAGE = "Created successfully.";
+    public static final String CONCURRENT_MODIFICATION_MESSAGE =
+            "The record was modified by another process. Please retry.";
+    public static final String DB_TRANSACTIONS_NOT_SUPPORTED = "CODIGO_DB_NO_TRANSACTIONS";
 
     private ResponseConstants() {
     }

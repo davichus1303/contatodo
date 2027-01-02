@@ -1,5 +1,7 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.exception.InvalidEntityStateException;
+import com.contatodo.domain.model.ProductBranch;
 import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.constants.SaleConstants;
 import com.contatodo.shared.exceptions.InsufficientStockException;
@@ -66,6 +68,94 @@ class ProductTest {
     }
 
     @Test
+    void decreaseStockWithBranchSubtractsFromStockAndBranchQuantity() {
+        Product updated = productWithBranch(10, 6).decreaseStock(4, "branch-1");
+
+        assertEquals(6, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 2)), updated.getBranches());
+    }
+
+    @Test
+    void decreaseStockWithoutBranchOnlySubtractsFromStock() {
+        Product updated = productWithBranch(10, 6).decreaseStock(4, null);
+
+        assertEquals(6, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 6)), updated.getBranches());
+    }
+
+    @Test
+    void decreaseStockWithBlankBranchOnlySubtractsFromStock() {
+        Product updated = productWithBranch(10, 6).decreaseStock(4, "  ");
+
+        assertEquals(6, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 6)), updated.getBranches());
+    }
+
+    @Test
+    void decreaseStockWithBranchRejectsProductWithoutBranches() {
+        com.contatodo.domain.exception.InvalidEntityStateException exception = assertThrows(
+                com.contatodo.domain.exception.InvalidEntityStateException.class,
+                () -> productWithStock(10).decreaseStock(1, "branch-1")
+        );
+
+        assertEquals(SaleConstants.PRODUCT_WITHOUT_BRANCHES, exception.getMessage());
+    }
+
+    @Test
+    void decreaseStockWithUnknownBranchRejectsTheTransition() {
+        com.contatodo.domain.exception.InvalidEntityStateException exception = assertThrows(
+                com.contatodo.domain.exception.InvalidEntityStateException.class,
+                () -> productWithBranch(10, 6).decreaseStock(1, "branch-missing")
+        );
+
+        assertEquals(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED, exception.getMessage());
+    }
+
+    @Test
+    void decreaseStockWithBranchRejectsQuantityAboveBranchQuantity() {
+        InsufficientStockException exception = assertThrows(
+                InsufficientStockException.class,
+                () -> productWithBranch(10, 2).decreaseStock(3, "branch-1")
+        );
+
+        assertEquals(SaleConstants.INSUFFICIENT_BRANCH_STOCK, exception.getMessage());
+    }
+
+    @Test
+    void decreaseStockWithBranchKeepsTheOtherBranchesUntouched() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6),
+                        new ProductBranch("branch-2", "Norte", 4)
+                ))
+                .build();
+
+        Product updated = product.decreaseStock(2, "branch-2");
+
+        assertEquals(8, updated.getStock());
+        assertEquals(List.of(
+                new ProductBranch("branch-1", "Centro", 6),
+                new ProductBranch("branch-2", "Norte", 2)
+        ), updated.getBranches());
+    }
+
+    private Product productWithBranch(int stock, int branchQuantity) {
+        return Product.builder()
+                .name("Cafe")
+                .stock(stock)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(new ProductBranch("branch-1", "Centro", branchQuantity)))
+                .build();
+    }
+
+    @Test
     void replenishAddsAcquiredQuantity() {
         Product updated = productWithStock(7).replenish(5);
         assertEquals(12, updated.getStock());
@@ -81,6 +171,100 @@ class ProductTest {
                 .byUserOid("user-1")
                 .build();
         assertEquals(5, base.replenish(5).getStock());
+    }
+
+    @Test
+    void replenishBranchesAddsToStockAndBranchQuantities() {
+        Product updated = productWithBranch(4, 4).replenishBranches(List.of(
+                new ProductBranch("branch-1", "Centro", 6)
+        ));
+
+        assertEquals(10, updated.getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 10)),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishBranchesAddsANewBranchAssignment() {
+        Product updated = productWithBranch(4, 4).replenishBranches(List.of(
+                new ProductBranch("branch-2", "Norte", 6)
+        ));
+
+        assertEquals(10, updated.getStock());
+        assertEquals(
+                List.of(
+                        new ProductBranch("branch-1", "Centro", 4),
+                        new ProductBranch("branch-2", "Norte", 6)
+                ),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishBranchesDistributesTheQuantityAcrossBranches() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6),
+                        new ProductBranch("branch-2", "Norte", 4)
+                ))
+                .build();
+
+        Product updated = product.replenishBranches(List.of(
+                new ProductBranch("branch-1", "Centro", 3),
+                new ProductBranch("branch-2", "Norte", 2),
+                new ProductBranch("branch-3", "Sur", 1)
+        ));
+
+        assertEquals(16, updated.getStock());
+        assertEquals(
+                List.of(
+                        new ProductBranch("branch-1", "Centro", 9),
+                        new ProductBranch("branch-2", "Norte", 6),
+                        new ProductBranch("branch-3", "Sur", 1)
+                ),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishBranchesMergesRepeatedAdditionsToTheSameBranch() {
+        Product updated = productWithStock(0).replenishBranches(List.of(
+                new ProductBranch("branch-1", "Centro", 3),
+                new ProductBranch("branch-1", "Centro", 2)
+        ));
+
+        assertEquals(5, updated.getStock());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 5)),
+                updated.getBranches()
+        );
+    }
+
+    @Test
+    void replenishBranchesWithAnEmptyListOnlyAddsNoStock() {
+        Product updated = productWithBranch(4, 4).replenishBranches(List.of());
+
+        assertEquals(4, updated.getStock());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), updated.getBranches());
+    }
+
+    @Test
+    void replenishBranchesRejectsWhenBranchSumDoesNotMatchStock() {
+        InvalidEntityStateException exception = assertThrows(
+                InvalidEntityStateException.class,
+                () -> productWithStock(4).replenishBranches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6)
+                ))
+        );
+
+        assertEquals(ProductConstants.PRODUCT_BRANCH_STOCK_MISMATCH, exception.getMessage());
     }
 
     @Test
@@ -226,5 +410,151 @@ class ProductTest {
         assertEquals(List.of("uom-1"), product.decreaseStock(1).getUnitOfMeasures());
         assertEquals(List.of("uom-1"), product.withUnitPublicCost(20.0).getUnitOfMeasures());
         assertEquals(List.of("uom-1"), product.withAverageUnitRealCost(12.0).getUnitOfMeasures());
+    }
+
+    @Test
+    void buildDefaultsBranchesToAnEmptyList() {
+        Product product = Product.builder().name("Cafe").build();
+
+        assertTrue(product.getBranches().isEmpty());
+    }
+
+    @Test
+    void buildCopiesBranchesDefensively() {
+        List<ProductBranch> branches = new ArrayList<>(List.of(new ProductBranch("branch-1", "Centro", 4)));
+        Product product = Product.builder()
+                .name("Cafe")
+                .branches(branches)
+                .build();
+
+        branches.add(new ProductBranch("branch-2", "Norte", 1));
+
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), product.getBranches());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> product.getBranches().add(new ProductBranch("branch-2", "Norte", 1))
+        );
+    }
+
+    @Test
+    void stockTransitionsPreserveBranches() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(4)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(new ProductBranch("branch-1", "Centro", 4)))
+                .build();
+
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), product.replenish(2).getBranches());
+        assertEquals(List.of(new ProductBranch("branch-1", "Centro", 4)), product.decreaseStock(1).getBranches());
+        assertEquals(
+                List.of(new ProductBranch("branch-1", "Centro", 4)),
+                product.withAverageUnitRealCost(12.0).getBranches()
+        );
+    }
+
+    @Test
+    void transferBranchQuantityMovesStockBetweenBranches() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(
+                        new ProductBranch("branch-1", "Centro", 6),
+                        new ProductBranch("branch-2", "Norte", 4)
+                ))
+                .build();
+
+        Product updated = product.transferBranchQuantity("branch-1", "branch-2", 3, "Norte");
+
+        assertEquals(10, updated.getStock());
+        assertEquals(List.of(
+                new ProductBranch("branch-1", "Centro", 3),
+                new ProductBranch("branch-2", "Norte", 7)
+        ), updated.getBranches());
+    }
+
+    @Test
+    void transferBranchQuantityAppendsTheDestinationAssignment() {
+        Product updated = productWithBranch(6, 6)
+                .transferBranchQuantity("branch-1", "branch-2", 2, "Norte");
+
+        assertEquals(6, updated.getStock());
+        assertEquals(List.of(
+                new ProductBranch("branch-1", "Centro", 4),
+                new ProductBranch("branch-2", "Norte", 2)
+        ), updated.getBranches());
+    }
+
+    @Test
+    void transferBranchQuantityRejectsInsufficientOriginStock() {
+        Product product = productWithBranch(4, 4);
+
+        InsufficientStockException exception = assertThrows(
+                InsufficientStockException.class,
+                () -> product.transferBranchQuantity("branch-1", "branch-2", 5, "Norte")
+        );
+        assertEquals(SaleConstants.INSUFFICIENT_BRANCH_STOCK, exception.getMessage());
+    }
+
+    @Test
+    void transferBranchQuantityRejectsUnassignedOriginBranch() {
+        Product product = productWithBranch(4, 4);
+
+        InvalidEntityStateException exception = assertThrows(
+                InvalidEntityStateException.class,
+                () -> product.transferBranchQuantity("branch-9", "branch-2", 1, "Norte")
+        );
+        assertEquals(SaleConstants.PRODUCT_BRANCH_NOT_ASSIGNED, exception.getMessage());
+    }
+
+    @Test
+    void revertBranchTransferRestoresTheOriginAndDebitsTheDestination() {
+        Product product = Product.builder()
+                .name("Cafe")
+                .stock(10)
+                .realCost(10.0)
+                .unitRealCost(10.0)
+                .unitPublicCost(15.0)
+                .branches(List.of(
+                        new ProductBranch("branch-1", "Centro", 3),
+                        new ProductBranch("branch-2", "Norte", 7)
+                ))
+                .build();
+
+        Product updated = product.revertBranchTransfer("branch-1", "branch-2", 3, "Centro");
+
+        assertEquals(10, updated.getStock());
+        assertEquals(List.of(
+                new ProductBranch("branch-1", "Centro", 6),
+                new ProductBranch("branch-2", "Norte", 4)
+        ), updated.getBranches());
+    }
+
+    @Test
+    void revertBranchTransferRecreatesAMissingOriginAssignment() {
+        Product updated = productWithBranch(4, 4)
+                .revertBranchTransfer("branch-9", "branch-1", 2, "Sur");
+
+        assertEquals(List.of(
+                new ProductBranch("branch-1", "Centro", 2),
+                new ProductBranch("branch-9", "Sur", 2)
+        ), updated.getBranches());
+    }
+
+    @Test
+    void revertBranchTransferNeverDropsTheDestinationBelowZero() {
+        Product product = productWithBranch(4, 4);
+
+        Product updated = product.revertBranchTransfer("branch-9", "branch-1", 6, "Sur");
+
+        assertEquals(List.of(
+                new ProductBranch("branch-1", "Centro", 0),
+                new ProductBranch("branch-9", "Sur", 6)
+        ), updated.getBranches());
     }
 }

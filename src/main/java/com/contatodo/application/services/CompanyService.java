@@ -6,18 +6,24 @@ import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.mapper.CompanyMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.CompanyOidValidator;
 import com.contatodo.application.validators.CompanyValidator;
 import com.contatodo.domain.entities.Company;
+import com.contatodo.domain.entities.Role;
 import com.contatodo.domain.entities.User;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.CompanyRepository;
+import com.contatodo.domain.repositories.RoleRepository;
 import com.contatodo.domain.repositories.UserRepository;
 import com.contatodo.shared.constants.AuthConstants;
 import com.contatodo.shared.constants.CompanyConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +42,8 @@ public class CompanyService {
     private final AuthenticatedUserProvider authenticatedUserProvider;
     private final CompanyContextProvider companyContextProvider;
     private final CompanyOidValidator companyOidValidator;
+    private final RoleRepository roleRepository;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a company service.
@@ -47,6 +55,8 @@ public class CompanyService {
      * @param authenticatedUserProvider Authenticated user provider.
      * @param companyContextProvider Company context provider.
      * @param companyOidValidator Company identifier validator.
+     * @param roleRepository Role repository used to seed default roles.
+     * @param modulePermissionChecker Module permission checker.
      */
     public CompanyService(
             CompanyRepository companyRepository,
@@ -55,7 +65,9 @@ public class CompanyService {
             CompanyValidator companyValidator,
             AuthenticatedUserProvider authenticatedUserProvider,
             CompanyContextProvider companyContextProvider,
-            CompanyOidValidator companyOidValidator
+            CompanyOidValidator companyOidValidator,
+            RoleRepository roleRepository,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
@@ -64,6 +76,8 @@ public class CompanyService {
         this.authenticatedUserProvider = authenticatedUserProvider;
         this.companyContextProvider = companyContextProvider;
         this.companyOidValidator = companyOidValidator;
+        this.roleRepository = roleRepository;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
@@ -76,11 +90,13 @@ public class CompanyService {
      * @return Created company responses with their resolved contact data.
      */
     public List<CompanyResponse> createCompanies(CreateCompaniesRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.CREATE);
         companyValidator.validateCreateRequest(request);
 
         String createdBy = authenticatedUserProvider.getCurrentUserOid();
         List<Company> companies = companyMapper.toEntityList(request.getCompanies(), createdBy);
         List<Company> savedCompanies = companyRepository.saveAll(companies);
+        seedDefaultRoles(savedCompanies, createdBy);
         return companyMapper.toResponseList(savedCompanies, resolveContacts(savedCompanies));
     }
 
@@ -96,11 +112,10 @@ public class CompanyService {
      * @return Updated company response with its resolved contact data.
      */
     public CompanyResponse updateCompany(String id, UpdateCompanyRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.UPDATE);
         companyValidator.validateUpdateRequest(request);
 
-        Company company = companyRepository.findById(id)
-                .filter(existingCompany -> !Boolean.TRUE.equals(existingCompany.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException(CompanyConstants.COMPANY_NOT_FOUND));
+        Company company = requireExistingCompany(id);
 
         Company updatedCompany = companyRepository.save(
                 companyMapper.applyUpdate(company, request, authenticatedUserProvider.getCurrentUserOid())
@@ -117,9 +132,8 @@ public class CompanyService {
      * @param id Company identifier.
      */
     public void deleteCompany(String id) {
-        Company company = companyRepository.findById(id)
-                .filter(existingCompany -> !Boolean.TRUE.equals(existingCompany.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException(CompanyConstants.COMPANY_NOT_FOUND));
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.DELETE);
+        Company company = requireExistingCompany(id);
 
         companyRepository.save(company.markDeleted());
     }
@@ -134,6 +148,7 @@ public class CompanyService {
      * @return List of company responses.
      */
     public List<CompanyResponse> getCompanies() {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.VIEW);
         List<Company> companies = companyRepository.findAllNotDeleted();
         return companyMapper.toResponseList(companies, resolveContacts(companies));
     }
@@ -149,6 +164,7 @@ public class CompanyService {
      * @return List of active, non-deleted company responses.
      */
     public List<CompanyResponse> getActiveCompanies() {
+        modulePermissionChecker.requirePermission(ModuleConstants.COMPANIES_LINK, ModulePermissionAction.VIEW);
         List<Company> companies = companyRepository.findAllActiveNotDeleted();
         return companyMapper.toResponseList(companies, resolveContacts(companies));
     }
@@ -223,6 +239,37 @@ public class CompanyService {
     }
 
     /**
+     * Resolves the company to persist on an update.
+     *
+     * <p>The session company always wins. Only a session without a company can
+     * target the company supplied in the request body, falling back to the
+     * source company resolved from the request parameter.</p>
+     *
+     * @param sourceCompanyOid Company resolved from the request parameter.
+     * @param bodyCompanyOid Optional company identifier supplied in the body.
+     * @return Company to persist.
+     */
+    public CompanyOid resolveTargetCompanyOid(CompanyOid sourceCompanyOid, String bodyCompanyOid) {
+        if (bodyCompanyOid == null || bodyCompanyOid.isBlank()) {
+            return sourceCompanyOid;
+        }
+        return resolveRequiredCompanyOid(bodyCompanyOid);
+    }
+
+    /**
+     * Loads a non-deleted company by identifier.
+     *
+     * @param id Company identifier.
+     * @return Persisted company.
+     * @throws ResourceNotFoundException when the company does not exist or is deleted.
+     */
+    private Company requireExistingCompany(String id) {
+        return companyRepository.findById(id)
+                .filter(existingCompany -> !Boolean.TRUE.equals(existingCompany.getIsDeleted()))
+                .orElseThrow(() -> new ResourceNotFoundException(CompanyConstants.COMPANY_NOT_FOUND));
+    }
+
+    /**
      * Resolves the contact users referenced by the given companies, keyed by user identifier.
      *
      * @param companies Companies whose contacts must be resolved.
@@ -258,6 +305,43 @@ public class CompanyService {
         } catch (RuntimeException exception) {
             // A broken contact must never fail the company operation.
             return null;
+        }
+    }
+
+    /**
+     * Seeds the default roles of each newly created company by cloning the
+     * shared legacy roles, excluding the global {@code Root} role. Companies
+     * that already own a role with the same name are skipped, so repeated
+     * creation does not duplicate them.
+     *
+     * @param companies Newly persisted companies.
+     * @param createdBy Identifier of the user creating the companies.
+     */
+    private void seedDefaultRoles(List<Company> companies, String createdBy) {
+        List<Role> templates = roleRepository.findAllNotDeletedGlobal().stream()
+                .filter(role -> !AuthConstants.ROOT_ROLE_NAME.equalsIgnoreCase(role.getName()))
+                .toList();
+        if (templates.isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (Company company : companies) {
+            CompanyOid companyOid = CompanyOid.of(company.getId());
+            for (Role template : templates) {
+                if (roleRepository.findByNameAndCompany(template.getName(), companyOid).isPresent()) {
+                    continue;
+                }
+                roleRepository.save(Role.builder()
+                        .name(template.getName())
+                        .permissions(template.getPermissions())
+                        .isActive(template.getIsActive())
+                        .isDeleted(false)
+                        .createdDate(now)
+                        .updatedDate(now)
+                        .byUserOid(createdBy)
+                        .companyOid(companyOid)
+                        .build());
+            }
         }
     }
 }

@@ -28,6 +28,7 @@ public class UserPersistenceMapper implements PersistenceMapper<UserDocument, Us
         document.setPhoneNumber(user.getPhoneNumber());
         document.setRoleId(user.getRoleId());
         document.setCompanyOid(user.getCompanyOid());
+        document.setBranchOid(user.getBranchOid());
         document.setByUserOid(user.getByUserOid());
         document.setActive(user.isActive());
         document.setIsDeleted(user.isDelete());
@@ -54,6 +55,7 @@ public class UserPersistenceMapper implements PersistenceMapper<UserDocument, Us
                 .phoneNumber(document.getPhoneNumber())
                 .roleId(document.getRoleId())
                 .companyOid(document.getCompanyOid())
+                .branchOid(document.getBranchOid())
                 .byUserOid(document.getByUserOid())
                 .isActive(document.isActive())
                 .isDelete(document.getIsDeleted())

@@ -23,6 +23,7 @@ public class ModulePersistenceMapper implements PersistenceMapper<ModuleDocument
         document.setId(module.getId());
         document.setName(module.getName());
         document.setLink(module.getLink());
+        document.setCategory(module.getCategory());
         document.setIsActive(module.getIsActive());
         document.setIsDelete(module.getIsDeleted());
         document.setCreatedDate(module.getCreatedDate());
@@ -42,6 +43,7 @@ public class ModulePersistenceMapper implements PersistenceMapper<ModuleDocument
                 .id(document.getId())
                 .name(document.getName())
                 .link(document.getLink())
+                .category(document.getCategory())
                 .isActive(document.getIsActive())
                 .isDeleted(document.getIsDelete())
                 .createdDate(document.getCreatedDate())

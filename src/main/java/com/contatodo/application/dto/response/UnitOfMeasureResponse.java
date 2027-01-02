@@ -13,6 +13,7 @@ public class UnitOfMeasureResponse {
     private Boolean isDeleted;
     private Boolean isDivisible;
     private Boolean isPack;
+    private Boolean isDefault;
 
     public UnitOfMeasureResponse() {
     }
@@ -79,5 +80,13 @@ public class UnitOfMeasureResponse {
 
     public void setIsPack(Boolean isPack) {
         this.isPack = isPack;
+    }
+
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
+    public void setIsDefault(Boolean isDefault) {
+        this.isDefault = isDefault;
     }
 }

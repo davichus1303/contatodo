@@ -1,5 +1,7 @@
 package com.contatodo.application.dto.response;
 
+import com.contatodo.application.dto.ProductBranchDto;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -24,6 +26,7 @@ public class ProductResponse {
     private Boolean isActive;
     private String byUserOid;
     private String updatedByUserOid;
+    private List<ProductBranchDto> branches;
 
     public String getId() {
         return id;
@@ -151,5 +154,13 @@ public class ProductResponse {
 
     public void setUpdatedByUserOid(String updatedByUserOid) {
         this.updatedByUserOid = updatedByUserOid;
+    }
+
+    public List<ProductBranchDto> getBranches() {
+        return branches;
+    }
+
+    public void setBranches(List<ProductBranchDto> branches) {
+        this.branches = branches;
     }
 }

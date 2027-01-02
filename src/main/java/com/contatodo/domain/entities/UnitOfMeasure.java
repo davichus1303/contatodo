@@ -1,5 +1,6 @@
 package com.contatodo.domain.entities;
 
+import com.contatodo.domain.model.Defaultable;
 import com.contatodo.shared.constants.ValidationConstants;
 import com.contatodo.shared.utils.EntityValidation;
 
@@ -9,7 +10,7 @@ import com.contatodo.shared.utils.EntityValidation;
  * <p>Immutable; logical deletion is expressed through {@link #markDeleted()}.
  * Construction is only possible through {@link Builder#build()}.</p>
  */
-public final class UnitOfMeasure {
+public final class UnitOfMeasure implements Defaultable<UnitOfMeasure> {
 
     private final String id;
     private final String name;
@@ -19,6 +20,7 @@ public final class UnitOfMeasure {
     private final Boolean isDeleted;
     private final Boolean isDivisible;
     private final Boolean isPack;
+    private final Boolean isDefault;
 
     /**
      * Creates a unit of measure from its builder.
@@ -34,6 +36,7 @@ public final class UnitOfMeasure {
         this.isDeleted = builder.isDeleted;
         this.isDivisible = builder.isDivisible;
         this.isPack = builder.isPack;
+        this.isDefault = builder.isDefault;
     }
 
     /**
@@ -74,6 +77,32 @@ public final class UnitOfMeasure {
         return copyBase()
                 .isActive(false)
                 .isDeleted(true)
+                .isDefault(false)
+                .build();
+    }
+
+    /**
+     * Resolves whether this unit of measure is the company default.
+     *
+     * @return True when the default flag is set.
+     */
+    @Override
+    public boolean isDefault() {
+        return Boolean.TRUE.equals(this.isDefault);
+    }
+
+    /**
+     * Clears the default flag when it is set.
+     *
+     * @return A new non-default instance when this unit was default, otherwise this same instance.
+     */
+    @Override
+    public UnitOfMeasure clearDefault() {
+        if (!Boolean.TRUE.equals(this.isDefault)) {
+            return this;
+        }
+        return copyBase()
+                .isDefault(false)
                 .build();
     }
 
@@ -109,6 +138,10 @@ public final class UnitOfMeasure {
         return isPack;
     }
 
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
     /**
      * Creates a builder preloaded with the current state.
      *
@@ -123,7 +156,8 @@ public final class UnitOfMeasure {
                 .isActive(isActive)
                 .isDeleted(isDeleted)
                 .isDivisible(isDivisible)
-                .isPack(isPack);
+                .isPack(isPack)
+                .isDefault(isDefault);
     }
 
     /**
@@ -139,6 +173,7 @@ public final class UnitOfMeasure {
         private Boolean isDeleted;
         private Boolean isDivisible;
         private Boolean isPack;
+        private Boolean isDefault;
 
         /**
          * Sets the identifier.
@@ -229,7 +264,21 @@ public final class UnitOfMeasure {
         }
 
         /**
+         * Sets the default flag.
+         *
+         * @param isDefault Default flag.
+         * @return This builder.
+         */
+        public Builder isDefault(Boolean isDefault) {
+            this.isDefault = isDefault;
+            return this;
+        }
+
+        /**
          * Builds the unit of measure validating its invariants.
+         *
+         * <p>The default flag is normalized to {@code false} when absent so the
+         * entity never carries a null default state.</p>
          *
          * @return Immutable unit of measure.
          * @throws com.contatodo.domain.exception.InvalidEntityStateException if the name or abbreviation is missing.
@@ -237,6 +286,9 @@ public final class UnitOfMeasure {
         public UnitOfMeasure build() {
             EntityValidation.requireNotBlank(name, ValidationConstants.FIELD_REQUIRED);
             EntityValidation.requireNotBlank(abrev, ValidationConstants.FIELD_REQUIRED);
+            if (isDefault == null) {
+                isDefault = false;
+            }
             return new UnitOfMeasure(this);
         }
     }

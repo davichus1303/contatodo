@@ -10,6 +10,7 @@ public class CreateUnitOfMeasureRequest {
     private String companyOid;
     private Boolean isDivisible;
     private Boolean isPack;
+    private Boolean isDefault;
 
     public CreateUnitOfMeasureRequest() {
     }
@@ -52,5 +53,13 @@ public class CreateUnitOfMeasureRequest {
 
     public void setIsPack(Boolean isPack) {
         this.isPack = isPack;
+    }
+
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
+    public void setIsDefault(Boolean isDefault) {
+        this.isDefault = isDefault;
     }
 }

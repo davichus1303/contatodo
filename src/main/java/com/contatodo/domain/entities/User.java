@@ -25,6 +25,7 @@ public final class User {
     private final String phoneNumber;
     private final String roleId;
     private final String companyOid;
+    private final String branchOid;
     private final String byUserOid;
     private final boolean isActive;
     private final boolean isDelete;
@@ -47,6 +48,7 @@ public final class User {
         this.phoneNumber = builder.phoneNumber;
         this.roleId = builder.roleId;
         this.companyOid = builder.companyOid;
+        this.branchOid = builder.branchOid;
         this.byUserOid = builder.byUserOid;
         this.isActive = builder.isActive;
         this.isDelete = builder.isDelete;
@@ -97,6 +99,10 @@ public final class User {
         return companyOid;
     }
 
+    public String getBranchOid() {
+        return branchOid;
+    }
+
     public String getByUserOid() {
         return byUserOid;
     }
@@ -139,6 +145,18 @@ public final class User {
     }
 
     /**
+     * Deactivates the user without flagging it as deleted.
+     *
+     * @return New user instance flagged as inactive, preserving its deletion state.
+     */
+    public User deactivate() {
+        Builder builder = copyBase();
+        builder.isActive = false;
+        builder.updatedDate = LocalDateTime.now();
+        return new User(builder);
+    }
+
+    /**
      * Replaces the stored password with a new hashed value.
      *
      * @param hashedPassword Newly hashed password.
@@ -169,6 +187,7 @@ public final class User {
                 .phoneNumber(phoneNumber)
                 .roleId(roleId)
                 .companyOid(companyOid)
+                .branchOid(branchOid)
                 .byUserOid(byUserOid)
                 .isActive(isActive)
                 .isDelete(isDelete)
@@ -191,6 +210,7 @@ public final class User {
         private String phoneNumber;
         private String roleId;
         private String companyOid;
+        private String branchOid;
         private String byUserOid;
         private boolean isActive = true;
         private boolean isDelete;
@@ -284,6 +304,17 @@ public final class User {
          */
         public Builder companyOid(String companyOid) {
             this.companyOid = companyOid;
+            return this;
+        }
+
+        /**
+         * Sets the optional branch identifier.
+         *
+         * @param branchOid Branch identifier.
+         * @return This builder.
+         */
+        public Builder branchOid(String branchOid) {
+            this.branchOid = branchOid;
             return this;
         }
 

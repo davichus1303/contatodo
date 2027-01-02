@@ -5,9 +5,15 @@ import com.contatodo.application.dto.request.UpdateRoleRequest;
 import com.contatodo.application.dto.response.RoleResponse;
 import com.contatodo.application.mapper.RoleMapper;
 import com.contatodo.domain.entities.Role;
+import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.RoleRepository;
+import com.contatodo.shared.constants.ModuleConstants;
+import com.contatodo.shared.constants.RoleConstants;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.application.port.AuthenticatedUserProvider;
+import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -22,6 +28,9 @@ public class RoleService {
     private final RoleRepository roleRepository;
     private final RoleMapper roleMapper;
     private final AuthenticatedUserProvider authenticatedUserProvider;
+    private final CompanyService companyService;
+    private final CompanyContextProvider companyContextProvider;
+    private final ModulePermissionChecker modulePermissionChecker;
 
     /**
      * Creates a role service.
@@ -29,84 +38,117 @@ public class RoleService {
      * @param roleRepository Role repository port.
      * @param roleMapper Role mapper.
      * @param authenticatedUserProvider Authenticated user provider.
+     * @param companyService Company service used to resolve the owning company.
+     * @param companyContextProvider Company context provider.
+     * @param modulePermissionChecker Module permission checker.
      */
     public RoleService(
             RoleRepository roleRepository,
             RoleMapper roleMapper,
-            AuthenticatedUserProvider authenticatedUserProvider
+            AuthenticatedUserProvider authenticatedUserProvider,
+            CompanyService companyService,
+            CompanyContextProvider companyContextProvider,
+            ModulePermissionChecker modulePermissionChecker
     ) {
         this.roleRepository = roleRepository;
         this.roleMapper = roleMapper;
         this.authenticatedUserProvider = authenticatedUserProvider;
+        this.companyService = companyService;
+        this.companyContextProvider = companyContextProvider;
+        this.modulePermissionChecker = modulePermissionChecker;
     }
 
     /**
-     * Creates a new role.
+     * Creates a new role owned by the resolved company.
      *
      * @param request Create role request.
      * @return Created role response.
      */
     public RoleResponse createRole(CreateRoleRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.CREATE);
+        CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
         String userOid = authenticatedUserProvider.getCurrentUserOid();
-        
-        Role role = roleMapper.toEntity(request, userOid);
+
+        Role role = roleMapper.toEntity(request, userOid, companyOid);
         Role savedRole = roleRepository.save(role);
         return roleMapper.toResponse(savedRole);
     }
 
     /**
-     * Retrieves all active roles.
+     * Retrieves all non-deleted roles visible to the resolved company, including
+     * shared legacy roles.
      *
+     * @param requestedCompanyOid Company identifier supplied in the request.
      * @return List of role responses.
      */
-    public List<RoleResponse> getRoles() {
-        List<Role> roles = roleRepository.findAllNotDeleted();
+    public List<RoleResponse> getRoles(String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.VIEW);
+        CompanyOid companyOid = companyService.resolveReadCompanyOid(requestedCompanyOid);
+        List<Role> roles = roleRepository.findAllNotDeletedByCompanyOrGlobal(companyOid);
         return roleMapper.toResponseList(roles);
     }
 
     /**
-     * Updates an existing role.
+     * Updates an existing role. The resolved company must own the role or the
+     * role must be a shared legacy one, which the update claims for that
+     * company.
      *
-     * @param id Role identifier.
+     * @param id Role ID.
      * @param request Update role request.
-     * @return Updated role response.
      */
-    public RoleResponse updateRole(String id, UpdateRoleRequest request) {
-        Optional<Role> roleOptional = roleRepository.findById(id);
+    public void updateRole(String id, UpdateRoleRequest request) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.UPDATE);
+        CompanyOid companyOid = companyService.resolveRequiredCompanyOid(request.getCompanyOid());
+        Optional<Role> roleOptional = roleRepository.findByIdAndCompanyOrGlobal(id, companyOid);
         if (roleOptional.isEmpty()) {
-            throw new InvalidRequestException("Role not found", List.of("Role not found"));
+            throw new InvalidRequestException(RoleConstants.ROLE_NOT_FOUND, List.of(RoleConstants.ROLE_NOT_FOUND));
         }
 
         Role role = roleOptional.get();
-        
+
         if (role.getIsDeleted()) {
-            throw new InvalidRequestException("Cannot update a deleted role", List.of("Cannot update a deleted role"));
+            throw new InvalidRequestException(RoleConstants.ROLE_UPDATE_DELETED_ERROR, List.of(RoleConstants.ROLE_UPDATE_DELETED_ERROR));
         }
 
-        Role updatedRole = roleRepository.save(
-                roleMapper.updateEntity(role, request, authenticatedUserProvider.getCurrentUserOid())
+        roleRepository.save(
+                roleMapper.updateEntity(role, request, authenticatedUserProvider.getCurrentUserOid(), companyOid)
         );
-        return roleMapper.toResponse(updatedRole);
     }
 
     /**
-     * Logically deletes a role.
+     * Logically deletes a role. Company users can only delete roles owned by
+     * their company; shared legacy roles require root.
      *
-     * @param id Role identifier.
+     * @param id Role ID.
+     * @param requestedCompanyOid Company identifier supplied in the request.
      */
-    public void deleteRole(String id) {
-        Optional<Role> roleOptional = roleRepository.findById(id);
-        if (roleOptional.isEmpty()) {
-            throw new InvalidRequestException("Role not found", List.of("Role not found"));
-        }
+    public void deleteRole(String id, String requestedCompanyOid) {
+        modulePermissionChecker.requirePermission(ModuleConstants.ROLES_LINK, ModulePermissionAction.DELETE);
+        Role role = findDeletableRole(id, requestedCompanyOid);
 
-        Role role = roleOptional.get();
-        
         if (role.getIsDeleted()) {
-            throw new InvalidRequestException("Role already deleted", List.of("Role already deleted"));
+            throw new InvalidRequestException(RoleConstants.ROLE_ALREADY_DELETED_ERROR, List.of(RoleConstants.ROLE_ALREADY_DELETED_ERROR));
         }
 
-        // Perform logical deletion
         roleRepository.save(role.markDeleted());
     }
+
+    /**
+     * Resolves the role the current actor is allowed to delete.
+     *
+     * @param id Role ID.
+     * @param requestedCompanyOid Company identifier supplied in the request.
+     * @return Deletable role entity.
+     */
+    private Role findDeletableRole(String id, String requestedCompanyOid) {
+        if (companyContextProvider.isRoot()) {
+            return roleRepository.findById(id)
+                    .orElseThrow(() -> new InvalidRequestException(RoleConstants.ROLE_NOT_FOUND, List.of(RoleConstants.ROLE_NOT_FOUND)));
+        }
+        CompanyOid companyOid = companyService.resolveRequiredCompanyOid(requestedCompanyOid);
+        return roleRepository.findByIdAndCompanyOrGlobal(id, companyOid)
+                .filter(role -> role.getCompanyOid() != null && role.getCompanyOid().equals(companyOid))
+                .orElseThrow(() -> new InvalidRequestException(RoleConstants.ROLE_NOT_FOUND, List.of(RoleConstants.ROLE_NOT_FOUND)));
+    }
+
 }

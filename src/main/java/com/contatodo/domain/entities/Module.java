@@ -15,6 +15,7 @@ public final class Module {
     private final String id;
     private final String name;
     private final String link;
+    private final String category;
     private final Boolean isActive;
     private final Boolean isDeleted;
     private final LocalDateTime createdDate;
@@ -30,6 +31,7 @@ public final class Module {
         this.id = builder.id;
         this.name = builder.name;
         this.link = builder.link;
+        this.category = builder.category;
         this.isActive = builder.isActive;
         this.isDeleted = builder.isDeleted;
         this.createdDate = builder.createdDate;
@@ -56,6 +58,10 @@ public final class Module {
 
     public String getLink() {
         return link;
+    }
+
+    public String getCategory() {
+        return category;
     }
 
     public Boolean getIsActive() {
@@ -86,6 +92,7 @@ public final class Module {
         private String id;
         private String name;
         private String link;
+        private String category;
         private Boolean isActive;
         private Boolean isDeleted;
         private LocalDateTime createdDate;
@@ -122,6 +129,17 @@ public final class Module {
          */
         public Builder link(String link) {
             this.link = link;
+            return this;
+        }
+
+        /**
+         * Sets the module category.
+         *
+         * @param category Category.
+         * @return This builder.
+         */
+        public Builder category(String category) {
+            this.category = category;
             return this;
         }
 

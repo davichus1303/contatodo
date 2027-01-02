@@ -11,8 +11,10 @@ public class SaleResponse {
     private String id;
     private Long saleNumber;
     private List<SaleProductResponse> products;
+    private List<SalePaymentMethodResponse> paymentMethods;
     private String userOid;
     private String byUserOid;
+    private String branchOid;
     private Double totalCost;
     private Double originalTotalPrice;
     private Double totalSalePrice;
@@ -45,6 +47,24 @@ public class SaleResponse {
         this.products = products;
     }
 
+    /**
+     * Gets the payment methods assigned to the sale.
+     *
+     * @return Payment method lines, or null when not provided.
+     */
+    public List<SalePaymentMethodResponse> getPaymentMethods() {
+        return paymentMethods;
+    }
+
+    /**
+     * Sets the payment methods assigned to the sale.
+     *
+     * @param paymentMethods Payment method lines.
+     */
+    public void setPaymentMethods(List<SalePaymentMethodResponse> paymentMethods) {
+        this.paymentMethods = paymentMethods;
+    }
+
     public String getUserOid() {
         return userOid;
     }
@@ -59,6 +79,14 @@ public class SaleResponse {
 
     public void setByUserOid(String byUserOid) {
         this.byUserOid = byUserOid;
+    }
+
+    public String getBranchOid() {
+        return branchOid;
+    }
+
+    public void setBranchOid(String branchOid) {
+        this.branchOid = branchOid;
     }
 
     public Double getTotalCost() {

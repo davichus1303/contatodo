@@ -15,6 +15,7 @@ public class ModuleDocument {
     private String id;
     private String name;
     private String link;
+    private String category;
     private Boolean isActive;
     private Boolean isDelete;
     private LocalDateTime createdDate;
@@ -73,6 +74,14 @@ public class ModuleDocument {
 
     public void setLink(String link) {
         this.link = link;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 
     public Boolean getIsActive() {

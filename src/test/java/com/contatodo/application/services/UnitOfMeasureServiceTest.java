@@ -4,11 +4,15 @@ import com.contatodo.application.dto.request.CreateUnitOfMeasureRequest;
 import com.contatodo.application.dto.request.UpdateUnitOfMeasureRequest;
 import com.contatodo.application.dto.response.UnitOfMeasureResponse;
 import com.contatodo.application.mapper.UnitOfMeasureMapper;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.domain.entities.UnitOfMeasure;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.ModulePermissionAction;
 import com.contatodo.domain.repositories.UnitOfMeasureRepository;
 import com.contatodo.shared.constants.AuthConstants;
+import com.contatodo.shared.constants.ModuleConstants;
 import com.contatodo.shared.constants.UnitOfMeasureConstants;
+import com.contatodo.shared.exceptions.AccessDeniedException;
 import com.contatodo.shared.exceptions.InvalidRequestException;
 import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import org.mockito.ArgumentCaptor;
@@ -27,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -47,12 +52,15 @@ class UnitOfMeasureServiceTest {
     @Mock
     private CompanyService companyService;
 
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private UnitOfMeasureService unitOfMeasureService;
 
     @BeforeEach
     void setUp() {
         unitOfMeasureService = new UnitOfMeasureService(
-                unitOfMeasureRepository, unitOfMeasureMapper, companyService
+                unitOfMeasureRepository, unitOfMeasureMapper, companyService, modulePermissionChecker
         );
     }
 
@@ -67,6 +75,28 @@ class UnitOfMeasureServiceTest {
         verify(companyService).resolveReadCompanyOid("param-company");
         verify(unitOfMeasureRepository).findActiveByCompany(eq(CompanyOid.of("resolved-company")));
         verify(unitOfMeasureRepository, never()).findActiveByCompany(eq(CompanyOid.of("param-company")));
+    }
+
+    @Test
+    void getActiveUnitsOfMeasureWorksWithoutModulePermission() {
+        when(companyService.resolveReadCompanyOid("param-company")).thenReturn(CompanyOid.of("resolved-company"));
+        when(unitOfMeasureRepository.findActiveByCompany(CompanyOid.of("resolved-company"))).thenReturn(List.of());
+        when(unitOfMeasureMapper.toResponseList(any())).thenReturn(List.of());
+
+        unitOfMeasureService.getActiveUnitsOfMeasure("param-company");
+
+        verify(modulePermissionChecker, never()).requirePermission(any(), any());
+    }
+
+    @Test
+    void getAllNotDeletedUnitOfMeasuresRequiresTheViewPermission() {
+        doThrow(new AccessDeniedException(AuthConstants.ACCESS_DENIED))
+                .when(modulePermissionChecker)
+                .requirePermission(ModuleConstants.UNITS_OF_MEASURE_LINK, ModulePermissionAction.VIEW);
+
+        assertThrows(AccessDeniedException.class,
+                () -> unitOfMeasureService.getAllNotDeletedUnitOfMeasures("param-company"));
+        verify(companyService, never()).resolveReadCompanyOid(any());
     }
 
     @Test
@@ -148,6 +178,52 @@ class UnitOfMeasureServiceTest {
         verify(companyService).resolveRequiredCompanyOid("company-9");
         verify(unitOfMeasureRepository).findNotDeletedByCompanyAndName(CompanyOid.of("company-9"), "Kilogram");
         verify(unitOfMeasureRepository).save(entity);
+        verify(unitOfMeasureRepository, never()).findAllNotDeletedByCompany(any());
+    }
+
+    @Test
+    void createUnitOfMeasureClearsThePreviousDefaultWhenTheNewUnitIsDefault() {
+        CreateUnitOfMeasureRequest request = new CreateUnitOfMeasureRequest();
+        request.setName("Gram");
+        request.setAbrev("g");
+        UnitOfMeasure entity = UnitOfMeasure.builder()
+                .name("Gram")
+                .abrev("g")
+                .build();
+        UnitOfMeasure saved = UnitOfMeasure.builder()
+                .id("u-2")
+                .name("Gram")
+                .abrev("g")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(true)
+                .build();
+        UnitOfMeasure previousDefault = UnitOfMeasure.builder()
+                .id("u-1")
+                .name("Kilogram")
+                .abrev("kg")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(true)
+                .build();
+        when(companyService.resolveRequiredCompanyOid(any())).thenReturn(CompanyOid.of("company-1"));
+        when(unitOfMeasureRepository.findNotDeletedByCompanyAndName(CompanyOid.of("company-1"), "Gram"))
+                .thenReturn(Optional.empty());
+        when(unitOfMeasureMapper.toEntity(request, "company-1")).thenReturn(entity);
+        when(unitOfMeasureRepository.save(entity)).thenReturn(saved);
+        when(unitOfMeasureRepository.findAllNotDeletedByCompany(CompanyOid.of("company-1")))
+                .thenReturn(List.of(saved, previousDefault));
+        when(unitOfMeasureMapper.toResponse(saved)).thenReturn(new UnitOfMeasureResponse());
+
+        unitOfMeasureService.createUnitOfMeasure(request);
+
+        ArgumentCaptor<UnitOfMeasure> captor = ArgumentCaptor.forClass(UnitOfMeasure.class);
+        verify(unitOfMeasureRepository, times(2)).save(captor.capture());
+        UnitOfMeasure clearedDefault = captor.getAllValues().get(1);
+        assertEquals("u-1", clearedDefault.getId());
+        assertFalse(clearedDefault.getIsDefault());
     }
 
     @Test
@@ -293,6 +369,59 @@ class UnitOfMeasureServiceTest {
         verify(companyService).resolveRequiredCompanyOid("company-9");
         verify(unitOfMeasureRepository).findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "u-1");
         verify(unitOfMeasureRepository).save(updated);
+        verify(unitOfMeasureRepository, never()).findAllNotDeletedByCompany(any());
+    }
+
+    @Test
+    void updateUnitOfMeasureControlClearsThePreviousDefaultWhenTheUnitBecomesDefault() {
+        UpdateUnitOfMeasureRequest request = new UpdateUnitOfMeasureRequest();
+        request.setIsDefault(true);
+        UnitOfMeasure existing = UnitOfMeasure.builder()
+                .id("u-2")
+                .name("Gram")
+                .abrev("g")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(false)
+                .build();
+        UnitOfMeasure updated = UnitOfMeasure.builder()
+                .id("u-2")
+                .name("Gram")
+                .abrev("g")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(true)
+                .build();
+        UnitOfMeasure previousDefault = UnitOfMeasure.builder()
+                .id("u-1")
+                .name("Kilogram")
+                .abrev("kg")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(true)
+                .build();
+        UnitOfMeasureResponse response = new UnitOfMeasureResponse();
+        response.setId("u-2");
+        when(companyService.resolveRequiredCompanyOid(any())).thenReturn(CompanyOid.of("company-1"));
+        when(unitOfMeasureRepository.findNotDeletedByCompanyAndOid(CompanyOid.of("company-1"), "u-2"))
+                .thenReturn(Optional.of(existing));
+        when(unitOfMeasureMapper.updateEntityFromRequest(existing, request)).thenReturn(updated);
+        when(unitOfMeasureRepository.save(updated)).thenReturn(updated);
+        when(unitOfMeasureRepository.findAllNotDeletedByCompany(CompanyOid.of("company-1")))
+                .thenReturn(List.of(updated, previousDefault));
+        when(unitOfMeasureMapper.toResponse(updated)).thenReturn(response);
+
+        UnitOfMeasureResponse result = unitOfMeasureService.updateUnitOfMeasureControl(null, request, "u-2");
+
+        assertEquals(response, result);
+        ArgumentCaptor<UnitOfMeasure> captor = ArgumentCaptor.forClass(UnitOfMeasure.class);
+        verify(unitOfMeasureRepository, times(2)).save(captor.capture());
+        UnitOfMeasure clearedDefault = captor.getAllValues().get(1);
+        assertEquals("u-1", clearedDefault.getId());
+        assertFalse(clearedDefault.getIsDefault());
     }
 
     @Test

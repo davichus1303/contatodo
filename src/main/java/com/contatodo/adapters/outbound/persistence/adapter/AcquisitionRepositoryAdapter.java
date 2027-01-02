@@ -9,6 +9,8 @@ import com.contatodo.shared.exceptions.ResourceNotFoundException;
 import com.contatodo.domain.entities.Acquisition;
 import com.contatodo.domain.model.CompanyOid;
 import com.contatodo.domain.repositories.AcquisitionRepository;
+import org.bson.types.ObjectId;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -70,6 +72,75 @@ public class AcquisitionRepositoryAdapter implements AcquisitionRepository {
         query.addCriteria(Criteria.where("acquisitionDate").gte(startDate).lte(endDate)
                 .and("isDeleted").is(false));
         return toEntityList(query);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Acquisition> findCursorPageByAcquisitionDateBetween(
+            CompanyOid companyOid,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            LocalDateTime cursorDate,
+            String cursorId,
+            int limit,
+            boolean forward
+    ) {
+        Query query = companyQuery(companyOid);
+        query.addCriteria(Criteria.where("acquisitionDate").gte(startDate).lte(endDate)
+                .and("isDeleted").is(false));
+
+        if (cursorDate != null && cursorId != null) {
+            query.addCriteria(dateTieBreaker(cursorDate, cursorId, forward));
+        }
+
+        Sort.Direction direction = forward ? Sort.Direction.DESC : Sort.Direction.ASC;
+        query.with(Sort.by(direction, "acquisitionDate").and(Sort.by(direction, "_id")));
+        query.limit(limit);
+        return toEntityList(query);
+    }
+
+    /**
+     * Builds the keyset boundary for the acquisition date and identifier.
+     *
+     * @param cursorDate Date of the boundary item.
+     * @param cursorId Identifier of the boundary item.
+     * @param forward True to move after the cursor, false to move before it.
+     * @return Criteria excluding every item already shown.
+     */
+    private Criteria dateTieBreaker(LocalDateTime cursorDate, String cursorId, boolean forward) {
+        Object id = mongoId(cursorId);
+        if (forward) {
+            return new Criteria().orOperator(
+                    Criteria.where("acquisitionDate").lt(cursorDate),
+                    new Criteria().andOperator(
+                            Criteria.where("acquisitionDate").is(cursorDate),
+                            Criteria.where("_id").lt(id)
+                    )
+            );
+        }
+        return new Criteria().orOperator(
+                Criteria.where("acquisitionDate").gt(cursorDate),
+                new Criteria().andOperator(
+                        Criteria.where("acquisitionDate").is(cursorDate),
+                        Criteria.where("_id").gt(id)
+                )
+        );
+    }
+
+    /**
+     * Converts a string identifier into the value stored in {@code _id}.
+     *
+     * @param id Identifier carried by the cursor.
+     * @return Object identifier when the value is a valid ObjectId, the raw string otherwise.
+     */
+    private Object mongoId(String id) {
+        try {
+            return new ObjectId(id);
+        } catch (IllegalArgumentException exception) {
+            return id;
+        }
     }
 
     /**

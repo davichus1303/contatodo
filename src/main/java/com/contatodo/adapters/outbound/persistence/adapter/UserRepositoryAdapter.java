@@ -124,6 +124,20 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<User> findActiveByCompanyAndBranchOid(CompanyOid companyOid, String branchOid) {
+        Query query = Query.query(Criteria.where("companyOid").is(companyOid != null ? companyOid.value() : null));
+        query.addCriteria(Criteria.where("branchOid").is(branchOid)
+                .and("isDeleted").is(false)
+                .and("isActive").is(true));
+        return mongoTemplate.find(query, UserDocument.class).stream()
+                .map(persistenceMapper::toEntity)
+                .toList();
+    }
+
+    /**
      * Builds the base query applying the current company filter.
      *
      * <p>Root users (no {@code companyOid} claim) are not filtered. An

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -98,6 +99,61 @@ class UnitOfMeasureTest {
                 .build();
 
         assertNull(unitOfMeasure.getCompanyOid());
+    }
+
+    @Test
+    void buildsWithTheDefaultFlagAndDefaultsItToFalseWhenOmitted() {
+        UnitOfMeasure defaultUnit = UnitOfMeasure.builder()
+                .name("Kilogram")
+                .abrev("kg")
+                .isDefault(true)
+                .build();
+        UnitOfMeasure plainUnit = UnitOfMeasure.builder()
+                .name("Gram")
+                .abrev("g")
+                .build();
+
+        assertTrue(defaultUnit.getIsDefault());
+        assertFalse(plainUnit.getIsDefault());
+    }
+
+    @Test
+    void clearDefaultClearsTheFlagOnlyWhenItIsSet() {
+        UnitOfMeasure defaultUnit = UnitOfMeasure.builder()
+                .id("u-1")
+                .name("Kilogram")
+                .abrev("kg")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(true)
+                .build();
+
+        UnitOfMeasure cleared = defaultUnit.clearDefault();
+        UnitOfMeasure plainSource = validUnitOfMeasure();
+        UnitOfMeasure plain = plainSource.clearDefault();
+
+        assertFalse(cleared.getIsDefault());
+        assertEquals("u-1", cleared.getId());
+        assertSame(plainSource, plain);
+    }
+
+    @Test
+    void markDeletedClearsTheDefaultFlag() {
+        UnitOfMeasure defaultUnit = UnitOfMeasure.builder()
+                .id("u-1")
+                .name("Kilogram")
+                .abrev("kg")
+                .companyOid("company-1")
+                .isActive(true)
+                .isDeleted(false)
+                .isDefault(true)
+                .build();
+
+        UnitOfMeasure deleted = defaultUnit.markDeleted();
+
+        assertFalse(deleted.getIsDefault());
+        assertTrue(deleted.getIsDeleted());
     }
 
     @Test

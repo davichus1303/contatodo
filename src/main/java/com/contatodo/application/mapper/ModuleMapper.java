@@ -45,6 +45,7 @@ public class ModuleMapper implements ResponseMapper<Module, ModuleResponse> {
         response.setId(module.getId());
         response.setName(module.getName());
         response.setLink(module.getLink());
+        response.setCategory(module.getCategory());
         return response;
     }
 }

@@ -7,6 +7,7 @@ import com.contatodo.application.dto.response.CompanyResponse;
 import com.contatodo.application.mapper.CompanyMapper;
 import com.contatodo.application.port.AuthenticatedUserProvider;
 import com.contatodo.application.port.CompanyContextProvider;
+import com.contatodo.application.port.ModulePermissionChecker;
 import com.contatodo.application.validators.CompanyOidValidator;
 import com.contatodo.application.validators.CompanyValidator;
 import com.contatodo.domain.entities.Company;
@@ -59,6 +60,12 @@ class CompanyServiceTest {
     @Mock
     private CompanyContextProvider companyContextProvider;
 
+    @Mock
+    private com.contatodo.domain.repositories.RoleRepository roleRepository;
+
+    @Mock
+    private ModulePermissionChecker modulePermissionChecker;
+
     private CompanyService companyService;
 
     @BeforeEach
@@ -70,7 +77,9 @@ class CompanyServiceTest {
                 new CompanyValidator(new FieldValidator()),
                 authenticatedUserProvider,
                 companyContextProvider,
-                new CompanyOidValidator(companyRepository)
+                new CompanyOidValidator(companyRepository),
+                roleRepository,
+                modulePermissionChecker
         );
     }
 
@@ -430,6 +439,25 @@ class CompanyServiceTest {
         assertEquals(AuthConstants.COMPANY_CONTEXT_REQUIRED, exception.getMessage());
         assertThrows(ResourceNotFoundException.class, () -> companyService.resolveRequiredCompanyOid("   "));
         verify(companyRepository, never()).findById(any());
+    }
+
+    @Test
+    void resolveTargetCompanyOidKeepsTheSourceCompanyWhenTheBodyHasNone() {
+        CompanyOid source = CompanyOid.of("company-1");
+
+        assertEquals(source, companyService.resolveTargetCompanyOid(source, null));
+        assertEquals(source, companyService.resolveTargetCompanyOid(source, "   "));
+        verify(companyRepository, never()).findById(any());
+    }
+
+    @Test
+    void resolveTargetCompanyOidResolvesTheBodyCompanyWhenPresent() {
+        when(companyContextProvider.currentCompanyOid()).thenReturn(Optional.empty());
+        when(companyRepository.findById("company-2")).thenReturn(Optional.of(usableCompany("company-2")));
+
+        CompanyOid resolved = companyService.resolveTargetCompanyOid(CompanyOid.of("company-1"), "company-2");
+
+        assertEquals(CompanyOid.of("company-2"), resolved);
     }
 
     @Test

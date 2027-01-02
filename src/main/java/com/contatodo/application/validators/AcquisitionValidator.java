@@ -2,6 +2,7 @@ package com.contatodo.application.validators;
 
 import com.contatodo.application.dto.request.CreateAcquisitionRequest;
 import com.contatodo.shared.constants.AcquisitionConstants;
+import com.contatodo.shared.constants.ProductConstants;
 import com.contatodo.shared.validators.FieldValidator;
 import org.springframework.stereotype.Component;
 
@@ -49,8 +50,30 @@ public class AcquisitionValidator {
             errors.add(AcquisitionConstants.UNIT_OF_MEASURE_REQUIRED);
         }
         fieldValidator.validateOptionalPositive(request.getPackSize(), AcquisitionConstants.PACK_SIZE_INVALID, errors);
+        validateOptionalBarcode(request.getBarcode(), errors);
 
         fieldValidator.throwIfHasErrors(errors);
+    }
+
+    /**
+     * Validates the optional barcode of a product created by the acquisition:
+     * absent or blank values are allowed, but a present value must not exceed
+     * the maximum accepted length.
+     *
+     * @param barcode Barcode supplied in the request.
+     * @param errors Error list to append to.
+     */
+    private void validateOptionalBarcode(String barcode, List<String> errors) {
+        if (barcode == null || barcode.isBlank()) {
+            return;
+        }
+        fieldValidator.validateLength(
+                barcode,
+                ProductConstants.PRODUCT_BARCODE_INVALID,
+                1,
+                ProductConstants.BARCODE_MAX_LENGTH,
+                errors
+        );
     }
 
     /**

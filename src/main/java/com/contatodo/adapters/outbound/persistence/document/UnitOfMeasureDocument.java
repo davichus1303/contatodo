@@ -18,6 +18,7 @@ public class UnitOfMeasureDocument {
     private Boolean isDeleted;
     private Boolean isDivisible;
     private Boolean isPack;
+    private Boolean isDefault;
 
     public String getId() {
         return id;
@@ -81,5 +82,13 @@ public class UnitOfMeasureDocument {
 
     public void setIsPack(Boolean isPack) {
         this.isPack = isPack;
+    }
+
+    public Boolean getIsDefault() {
+        return isDefault;
+    }
+
+    public void setIsDefault(Boolean isDefault) {
+        this.isDefault = isDefault;
     }
 }

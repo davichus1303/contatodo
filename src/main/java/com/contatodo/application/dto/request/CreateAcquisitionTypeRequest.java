@@ -8,6 +8,7 @@ public class CreateAcquisitionTypeRequest {
     private String name;
     private String description;
     private Boolean affectsInventory;
+    private String companyOid;
 
     public CreateAcquisitionTypeRequest() {
     }
@@ -34,5 +35,13 @@ public class CreateAcquisitionTypeRequest {
 
     public void setAffectsInventory(Boolean affectsInventory) {
         this.affectsInventory = affectsInventory;
+    }
+
+    public String getCompanyOid() {
+        return companyOid;
+    }
+
+    public void setCompanyOid(String companyOid) {
+        this.companyOid = companyOid;
     }
 }
