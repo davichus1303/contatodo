@@ -28,6 +28,7 @@ public final class Sale {
     private final String userOid;
     private final String byUserOid;
     private final CompanyOid companyOid;
+    private final String branchOid;
     private final Double totalCost;
     private final Double originalTotalPrice;
     private final Double totalSalePrice;
@@ -50,6 +51,7 @@ public final class Sale {
         this.userOid = builder.userOid != null ? builder.userOid : builder.byUserOid;
         this.byUserOid = builder.byUserOid != null ? builder.byUserOid : builder.userOid;
         this.companyOid = builder.companyOid;
+        this.branchOid = normalizeBranchOid(builder.branchOid);
         this.totalCost = builder.totalCost;
         this.originalTotalPrice = builder.originalTotalPrice;
         this.totalSalePrice = builder.totalSalePrice;
@@ -89,7 +91,7 @@ public final class Sale {
             String notes,
             CompanyOid companyOid
     ) {
-        return place(saleNumber, products, userOid, notes, companyOid, null);
+        return place(saleNumber, products, userOid, notes, companyOid, null, null);
     }
 
     /**
@@ -113,6 +115,32 @@ public final class Sale {
             CompanyOid companyOid,
             List<SalePaymentMethod> paymentMethods
     ) {
+        return place(saleNumber, products, userOid, notes, companyOid, paymentMethods, null);
+    }
+
+    /**
+     * Places a new sale enforcing the profit invariant and recording its branch.
+     *
+     * @param saleNumber Sequential sale number.
+     * @param products Product lines included in the sale.
+     * @param userOid Selling user identifier.
+     * @param notes Optional sale notes.
+     * @param companyOid Owning company identifier (null for root).
+     * @param paymentMethods Optional payment methods assigned to the sale.
+     * @param branchOid Branch the sale belongs to, blank or null when none applies.
+     * @return Immutable sale ready to persist.
+     * @throws SaleWithoutProfitException if the sale price does not exceed the total cost.
+     * @throws com.contatodo.domain.exception.InvalidEntityStateException if mandatory fields are missing.
+     */
+    public static Sale place(
+            Long saleNumber,
+            List<SaleProduct> products,
+            String userOid,
+            String notes,
+            CompanyOid companyOid,
+            List<SalePaymentMethod> paymentMethods,
+            String branchOid
+    ) {
         Objects.requireNonNull(products, SaleConstants.SALE_PRODUCTS_NOT_NULL);
         Money totalCost = Money.zero();
         Money originalTotalPrice = Money.zero();
@@ -133,6 +161,7 @@ public final class Sale {
                 .userOid(userOid)
                 .byUserOid(userOid)
                 .companyOid(companyOid)
+                .branchOid(branchOid)
                 .totalCost(totalCost.toDouble())
                 .originalTotalPrice(originalTotalPrice.toDouble())
                 .totalSalePrice(totalSalePrice.toDouble())
@@ -143,6 +172,10 @@ public final class Sale {
                 .updatedDate(now)
                 .isDeleted(false)
                 .build();
+    }
+
+    private static String normalizeBranchOid(String branchOid) {
+        return branchOid == null || branchOid.isBlank() ? null : branchOid.trim();
     }
 
     public String getId() {
@@ -177,6 +210,15 @@ public final class Sale {
 
     public CompanyOid getCompanyOid() {
         return companyOid;
+    }
+
+    /**
+     * Gets the branch the sale was recorded for.
+     *
+     * @return Branch identifier, or null for sales without a branch.
+     */
+    public String getBranchOid() {
+        return branchOid;
     }
 
     public Double getTotalCost() {
@@ -231,6 +273,7 @@ public final class Sale {
         private String userOid;
         private String byUserOid;
         private CompanyOid companyOid;
+        private String branchOid;
         private Double totalCost;
         private Double originalTotalPrice;
         private Double totalSalePrice;
@@ -304,6 +347,17 @@ public final class Sale {
          */
         public Builder companyOid(CompanyOid companyOid) {
             this.companyOid = companyOid;
+            return this;
+        }
+
+        /**
+         * Sets the branch the sale was recorded for.
+         *
+         * @param branchOid Branch identifier.
+         * @return This builder.
+         */
+        public Builder branchOid(String branchOid) {
+            this.branchOid = branchOid;
             return this;
         }
 

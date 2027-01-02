@@ -88,6 +88,7 @@ public class SaleMapper implements ResponseMapper<Sale, SaleResponse> {
         }
         response.setUserOid(sale.getUserOid());
         response.setByUserOid(sale.getByUserOid());
+        response.setBranchOid(sale.getBranchOid());
         response.setTotalCost(sale.getTotalCost());
         response.setOriginalTotalPrice(sale.getOriginalTotalPrice());
         response.setTotalSalePrice(sale.getTotalSalePrice());

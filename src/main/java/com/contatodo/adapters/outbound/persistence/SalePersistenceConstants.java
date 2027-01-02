@@ -10,6 +10,7 @@ public final class SalePersistenceConstants {
     public static final String SALE_DATE_FIELD = "saleDate";
     public static final String TOTAL_SALE_PRICE_FIELD = "totalSalePrice";
     public static final String COMPANY_OID_FIELD = "companyOid";
+    public static final String BRANCH_OID_FIELD = "branchOid";
     public static final String PRODUCT_NAME_FIELD = "productName";
     public static final String PRODUCTS_PRODUCT_NAME_FIELD = "products.productName";
     public static final String SEQUENCE_VALUE_FIELD = "value";

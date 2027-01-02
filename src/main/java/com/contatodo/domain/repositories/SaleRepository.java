@@ -2,6 +2,7 @@ package com.contatodo.domain.repositories;
 
 import com.contatodo.domain.entities.Sale;
 import com.contatodo.domain.model.CompanyOid;
+import com.contatodo.domain.model.SaleBranchFilter;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,26 +34,33 @@ public interface SaleRepository {
     long nextSaleNumber(CompanyOid companyOid);
 
     /**
-     * Finds sales on a specific date for the given company.
+     * Finds sales on a specific date for the given company and branch scope.
      *
      * @param companyOid Owning company, {@code null} keeps sales without a company.
      * @param date Sale date.
+     * @param branchFilter Branch scope (all branches, specific branch, or without branch).
      * @return List of sales.
      */
-    List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date);
+    List<Sale> findBySaleDate(CompanyOid companyOid, LocalDate date, SaleBranchFilter branchFilter);
 
     /**
-     * Finds sales within a date range for the given company.
+     * Finds sales within a date range for the given company and branch scope.
      *
      * @param companyOid Owning company, {@code null} keeps sales without a company.
      * @param startOfDay Start of the range.
      * @param endOfDay End of the range.
+     * @param branchFilter Branch scope (all branches, specific branch, or without branch).
      * @return List of sales.
      */
-    List<Sale> findBySaleDateBetween(CompanyOid companyOid, LocalDateTime startOfDay, LocalDateTime endOfDay);
+    List<Sale> findBySaleDateBetween(
+            CompanyOid companyOid,
+            LocalDateTime startOfDay,
+            LocalDateTime endOfDay,
+            SaleBranchFilter branchFilter
+    );
 
     /**
-     * Finds a cursor page of sales within a date range for the given company.
+     * Finds a cursor page of sales within a date range for the given company and branch scope.
      *
      * <p>When {@code productName} is not blank only the sales containing a
      * product whose name matches that fragment are returned. Sorting is limited
@@ -64,6 +72,7 @@ public interface SaleRepository {
      * @param companyOid Owning company, {@code null} keeps sales without a company.
      * @param startOfDay Start of the range.
      * @param endOfDay End of the range.
+     * @param branchFilter Branch scope (all branches, specific branch, or without branch).
      * @param productName Optional product name fragment to filter by.
      * @param sortBy Sort field: {@code date} or {@code total}.
      * @param ascending Whether the sort is ascending.
@@ -78,6 +87,7 @@ public interface SaleRepository {
             CompanyOid companyOid,
             LocalDateTime startOfDay,
             LocalDateTime endOfDay,
+            SaleBranchFilter branchFilter,
             String productName,
             String sortBy,
             boolean ascending,
